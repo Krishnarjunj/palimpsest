@@ -550,9 +550,9 @@ def _passes_filter(
         return False
     if as_of_valid is not None and not (fact.valid_from <= as_of_valid < fact.valid_to):
         return False
-    if as_of_system is not None and not (fact.recorded_at <= as_of_system < fact.superseded_at):
-        return False
-    return True
+    if as_of_system is None:
+        return True
+    return fact.recorded_at <= as_of_system < fact.superseded_at
 
 
 __all__ = ["Store", "DEFAULT_NAMESPACE", "SCHEMA_VERSION"]

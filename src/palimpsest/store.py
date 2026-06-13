@@ -324,6 +324,15 @@ class Store:
         ).fetchall()
         return [_row_to_fact(r) for r in rows]
 
+    def facts_for_slot(self, entity_id: str, attribute: str) -> list[Fact]:
+        """Every version of a slot (any status), ordered ``valid_from, recorded_at, id`` — the
+        substrate for ``versioning`` timeline / current / as_of time-travel reads."""
+        rows = self._conn.execute(
+            "SELECT * FROM facts WHERE entity_id=? AND attribute=? ORDER BY valid_from, recorded_at, id",
+            (entity_id, attribute),
+        ).fetchall()
+        return [_row_to_fact(r) for r in rows]
+
     def all_facts(self, statuses: Sequence[FactStatus] | None = None) -> list[Fact]:
         if statuses:
             placeholders = ",".join("?" for _ in statuses)

@@ -1,0 +1,38 @@
+name: ci
+
+# Authored now; runs once a remote is added. Public-repo runner assumptions, no GPU, no weights.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: lint + replay-mode tests (py3.11)
+    runs-on: ubuntu-latest
+    env:
+      # Replay only: with PALIMPSEST_RECORD unset and --record-mode=none, a cassette miss is a hard
+      # failure — the model is never called and weights are never loaded in CI.
+      PALIMPSEST_RECORD: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install (core + dev + eval only — never the nli/torch group)
+        run: |
+          uv venv
+          uv pip install -e ".[dev,eval]"
+
+      - name: Lint
+        run: uv run ruff check src tests eval
+
+      - name: Test (replay mode; coverage fail-under 80 from pyproject; weights excluded)
+        run: uv run pytest --cov=src/palimpsest --cov-report=term-missing --record-mode=none

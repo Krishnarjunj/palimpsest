@@ -9,7 +9,9 @@ import sys
 
 import pytest
 
-sys.path.insert(0, str(pathlib.Path(__file__).parent))
+_TESTS_DIR = pathlib.Path(__file__).parent
+sys.path.insert(0, str(_TESTS_DIR))
+sys.path.insert(0, str(_TESTS_DIR.parent))  # repo root, so `import eval` (the harness) resolves
 
 from fakes import FixedClock, HashEmbedder, StubClassifier  # noqa: E402
 from palimpsest.store import Store  # noqa: E402

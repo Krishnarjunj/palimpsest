@@ -1,0 +1,42 @@
+[
+  {
+    "sample_id": "syn-1",
+    "conversation": {
+      "speaker_a": "Alice",
+      "speaker_b": "Bob",
+      "session_1_date_time": "1:00 pm on 8 May, 2023",
+      "session_1": [
+        {"speaker": "Alice", "dia_id": "D1:1", "text": "I just moved to Paris for my new job this month."},
+        {"speaker": "Bob", "dia_id": "D1:2", "text": "Congratulations on the move! What is the new job?"},
+        {"speaker": "Alice", "dia_id": "D1:3", "text": "I now work as a data scientist at a small startup."}
+      ],
+      "session_2_date_time": "3:00 pm on 10 June, 2023",
+      "session_2": [
+        {"speaker": "Alice", "dia_id": "D2:1", "text": "I adopted a golden retriever named Max last weekend."},
+        {"speaker": "Bob", "dia_id": "D2:2", "text": "Dogs are wonderful companions for a new city."}
+      ]
+    },
+    "qa": [
+      {"question": "Which city did Alice move to for her new job?", "answer": "Paris", "category": "1"},
+      {"question": "What job does Alice now work as?", "answer": "data scientist", "category": "1"},
+      {"question": "What pet did Alice adopt last weekend?", "answer": "golden retriever named Max", "category": "1"}
+    ]
+  },
+  {
+    "sample_id": "syn-2",
+    "conversation": {
+      "speaker_a": "Carol",
+      "speaker_b": "Dan",
+      "session_1_date_time": "9:30 am on 2 March, 2023",
+      "session_1": [
+        {"speaker": "Carol", "dia_id": "D1:1", "text": "My favorite hobby is playing the violin every evening."},
+        {"speaker": "Dan", "dia_id": "D1:2", "text": "That sounds relaxing after a long day."},
+        {"speaker": "Carol", "dia_id": "D1:3", "text": "I am also training to run my first marathon in October."}
+      ]
+    },
+    "qa": [
+      {"question": "What is Carol's favorite hobby playing every evening?", "answer": "playing the violin", "category": "1"},
+      {"question": "What race is Carol training to run in October?", "answer": "marathon", "category": "1"}
+    ]
+  }
+]

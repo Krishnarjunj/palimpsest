@@ -12,7 +12,11 @@ stays importable with only the core dependencies installed.
 
 from __future__ import annotations
 
+import hashlib
+import re
 from collections.abc import Sequence
+
+import numpy as np
 
 from .ports import Vector
 
@@ -21,6 +25,7 @@ EMBED_DIM = 768
 
 _NOMIC_DOC_PREFIX = "search_document: "
 _NOMIC_QUERY_PREFIX = "search_query: "
+_WORD_RE = re.compile(r"[a-z0-9]+")
 
 
 class EmbeddingDimMismatch(ValueError):
@@ -74,10 +79,47 @@ class BGESentenceTransformerBackend:
         raise NotImplementedError
 
 
+class HashingBowBackend:
+    """A dependency-free hashing bag-of-words embedder.
+
+    Tokens are hashed into a fixed-width vector (a hashing vectorizer) and the result is L2-normalized,
+    so cosine similarity tracks lexical overlap. It loads no weights and makes no network calls, which
+    makes it the embedder for the **fully-offline benchmark run** and for deterministic tests — a
+    legitimately weak RAG baseline that Palimpsest must beat. The ``search_document:`` /
+    ``search_query:`` prefixes are intentionally *not* applied (they would only add shared noise tokens
+    to every vector)."""
+
+    name = "hashing-bow"
+
+    def __init__(self, dim: int = 512) -> None:
+        if dim <= 0:
+            raise ValueError("dim must be positive")
+        self._dim = dim
+
+    @property
+    def dim(self) -> int:
+        return self._dim
+
+    def _vec(self, text: str) -> np.ndarray:
+        v = np.zeros(self._dim, dtype=np.float32)
+        for tok in _WORD_RE.findall(text.lower()):
+            bucket = int.from_bytes(hashlib.blake2b(tok.encode("utf-8"), digest_size=8).digest(), "little")
+            v[bucket % self._dim] += 1.0
+        norm = float(np.linalg.norm(v)) or 1.0
+        return v / norm
+
+    def embed_documents(self, texts: Sequence[str]) -> list[Vector]:
+        return [self._vec(t) for t in texts]
+
+    def embed_query(self, text: str) -> Vector:
+        return self._vec(text)
+
+
 __all__ = [
     "EMBED_DIM",
     "EmbeddingDimMismatch",
     "assert_compatible",
     "NomicOllamaBackend",
     "BGESentenceTransformerBackend",
+    "HashingBowBackend",
 ]

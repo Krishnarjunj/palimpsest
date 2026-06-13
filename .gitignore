@@ -1,0 +1,43 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.installed.cfg
+
+# --- Virtualenvs / tooling caches ---
+.venv/
+venv/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+
+# --- Project data & artifacts (NOT source of truth; regenerable) ---
+# data/  = benchmark datasets, populated by eval/scripts/download_*.py
+# out/   = plots, results tables, reports
+# *.db   = sqlite memory stores
+data/
+out/
+*.db
+*.db-wal
+*.db-shm
+
+# --- Model / HF caches ---
+.cache/
+hf_cache/
+*.gguf
+
+# --- Scratch record-replay cassettes (committed cassettes live in tests/cassettes/) ---
+cassettes-scratch/
+
+# --- OS / editor ---
+.DS_Store
+.idea/
+.vscode/
+*.swp

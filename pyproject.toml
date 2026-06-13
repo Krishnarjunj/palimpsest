@@ -1,0 +1,90 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "palimpsest"
+version = "0.1.0"
+description = "Conflict-aware, bitemporal memory layer for AI agents — zero-infra, single-file, MCP-native."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Krishnarjun J", email = "krishnarjunasta@gmail.com" }]
+keywords = ["memory", "agents", "bitemporal", "rag", "mcp", "sqlite-vec", "llm"]
+classifiers = [
+  "Programming Language :: Python :: 3.11",
+  "License :: OSI Approved :: Apache Software License",
+  "Intended Audience :: Developers",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+# Core runtime: the deterministic store + read/write path + local extraction client.
+# Deliberately light — no torch, no transformers here. Heavy ML lives in the `nli` extra.
+dependencies = [
+  "numpy>=1.26",
+  "sqlite-vec==0.1.9",   # pre-v1: pinned exactly; numpy brute-force fallback covers no-extension envs
+  "ollama>=0.3",         # thin HTTP client to localhost:11434 — extraction, embeddings, judge
+  "pydantic>=2.6",       # extraction schema + MCP tool return types
+  "typing-extensions>=4.10",
+]
+
+[project.optional-dependencies]
+# MCP server surface. Pinned <2 — official SDK is mid-transition; single import path, stdio default.
+mcp = ["mcp>=1.2,<2"]
+
+# Contradiction classifier + local embedding fallback. HEAVY (torch). Never installed in CI.
+nli = [
+  "transformers>=4.40",
+  "sentencepiece>=0.2",
+  "torch>=2.2",
+  "sentence-transformers>=2.7",
+]
+
+# Benchmark + custom-eval harness (loaders, YAML cases). Judge/embeddings reuse core `ollama`.
+eval = ["pyyaml>=6.0"]
+
+# Dev + test. Record-replay (vcrpy) keeps the Ollama HTTP path out of CI; ruff lints.
+dev = [
+  "pytest>=8.0",
+  "pytest-cov>=5.0",
+  "vcrpy>=6.0",
+  "pytest-recording>=0.13",
+  "pyyaml>=6.0",
+  "ruff>=0.5",
+]
+
+[project.scripts]
+palimpsest = "palimpsest.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/palimpsest"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests", "eval"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+# E501 (line length) is enforced by the formatter, not the linter, to keep prose tables readable.
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "statistical: probabilistic tests over a labeled gold set (not per-example exact assertions)",
+  "weights: requires model weights — excluded from CI replay runs",
+]
+# CI sets PALIMPSEST_RECORD unset + --record-mode=none → a cassette miss is a hard failure.
+
+[tool.coverage.run]
+branch = true
+source = ["src/palimpsest"]
+omit = ["src/palimpsest/server.py", "src/palimpsest/llm/*"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+exclude_lines = ["pragma: no cover", "raise NotImplementedError", "if TYPE_CHECKING:"]

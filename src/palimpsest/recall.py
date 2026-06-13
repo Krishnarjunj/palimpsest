@@ -26,6 +26,10 @@ class RecallConfig:
     half_life_days: float = DEFAULT_HALF_LIFE_DAYS
 
 
+#: Shared immutable default so signatures avoid a call-in-default (a frozen dataclass is safe to share).
+_DEFAULT_RECALL_CONFIG = RecallConfig()
+
+
 @dataclass(slots=True)
 class RecallResult:
     """Outcome of a recall. ``status`` is ``"ok"`` or ``"unknown"`` (abstention)."""
@@ -62,7 +66,7 @@ def recall(
     as_of: int | None = None,
     k: int = 5,
     clock: Clock,
-    config: RecallConfig = RecallConfig(),
+    config: RecallConfig = _DEFAULT_RECALL_CONFIG,
 ) -> RecallResult:
     """Embed ``query`` (``search_query:`` prefix), retrieve active facts (optionally as-of a world
     time), rank by :func:`composite_score`, and abstain below ``config.abstain_threshold``.

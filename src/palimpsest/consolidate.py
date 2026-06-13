@@ -14,6 +14,8 @@ from .conflict import PolicyConfig
 from .ports import Classifier, Clock, Embedder
 from .store import Store
 
+_DEFAULT_POLICY = PolicyConfig()
+
 
 @dataclass(slots=True)
 class ConsolidationCheckpoint:
@@ -38,7 +40,7 @@ def consolidate(
     embedder: Embedder,
     classifier: Classifier,
     clock: Clock,
-    policy: PolicyConfig = PolicyConfig(),
+    policy: PolicyConfig = _DEFAULT_POLICY,
     dry_run: bool = False,
 ) -> ConsolidationReport:
     """Process unprocessed episodes into semantic facts. Idempotent and crash-safe."""

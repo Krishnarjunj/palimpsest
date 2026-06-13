@@ -40,6 +40,10 @@ class Decision:
     label: str | None = None
 
 
+#: Shared immutable default so signatures avoid a call-in-default (a frozen dataclass is safe to share).
+_DEFAULT_POLICY = PolicyConfig()
+
+
 #: Conservatism priority when multiple incumbents yield different actions (most conservative wins).
 ACTION_PRIORITY = (
     AuditAction.QUARANTINE,
@@ -53,7 +57,7 @@ ACTION_PRIORITY = (
 def decide(
     candidate: CandidateFact,
     classified: list[tuple[Fact, ClassifierResult]],
-    policy: PolicyConfig = PolicyConfig(),
+    policy: PolicyConfig = _DEFAULT_POLICY,
 ) -> Decision:
     """Pure reconciliation policy. Given a candidate and its incumbents with NLI results, return the
     single :class:`Decision`. Low-margin contradiction/entailment is downgraded to UNCERTAIN before
@@ -67,7 +71,7 @@ def ingest_fact(
     *,
     classifier: Classifier,
     clock: Clock,
-    policy: PolicyConfig = PolicyConfig(),
+    policy: PolicyConfig = _DEFAULT_POLICY,
 ) -> Decision:
     """Reconcile one candidate into the store: gather incumbents, classify, :func:`decide`, apply."""
     raise NotImplementedError
@@ -79,7 +83,7 @@ def ingest(
     *,
     classifier: Classifier,
     clock: Clock,
-    policy: PolicyConfig = PolicyConfig(),
+    policy: PolicyConfig = _DEFAULT_POLICY,
 ) -> list[Decision]:
     """Batch wrapper over :func:`ingest_fact`."""
     raise NotImplementedError

@@ -26,6 +26,10 @@ class DecayPolicy:
     allow_hard_purge: bool = False
 
 
+#: Shared immutable default so signatures avoid a call-in-default (a frozen dataclass is safe to share).
+_DEFAULT_DECAY_POLICY = DecayPolicy()
+
+
 @dataclass(slots=True)
 class DecayReport:
     """Summary of a decay pass. In ``dry_run`` mode ``archived_ids`` lists what *would* be archived."""
@@ -37,7 +41,7 @@ class DecayReport:
 
 def run_decay(
     store: Store,
-    policy: DecayPolicy = DecayPolicy(),
+    policy: DecayPolicy = _DEFAULT_DECAY_POLICY,
     *,
     clock: Clock,
     dry_run: bool = True,

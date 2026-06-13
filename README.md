@@ -38,7 +38,15 @@ The only non-zero input is your own hardware + time + electricity. Tuned for **1
 
 ## Status
 
-🚧 **Early build.** The deterministic core (store, bitemporal versioning, read path) and the baseline eval harness are landing first; the conflict layer, forgetting subsystem, MCP server, and evidence/charts follow. See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md) for locked decisions + pinned versions.
+🚧 **Active build.** Landed so far: the SQLite + sqlite-vec store (with a tested numpy-fallback search
+that returns identical ordered ids), bitemporal versioning (assert / supersede / retract / time-travel
+`as_of`), the read path (`recall` with composite ranking + abstention), and a baseline eval harness
+with a reproducible **LoCoMo** number for naive-RAG — see [`docs/RESULTS.md`](docs/RESULTS.md). Next:
+the conflict-resolution write pipeline (NLI + decision table), the forgetting subsystem, the MCP
+server, and the evidence/charts.
+
+See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md)
+for locked decisions + pinned versions.
 
 ---
 

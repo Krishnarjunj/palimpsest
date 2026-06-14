@@ -1,0 +1,21 @@
+{"premise": "Maria lives in Paris.", "hypothesis": "Maria lives in London.", "label": "contradiction"}
+{"premise": "Tom works at Acme Corporation.", "hypothesis": "Tom works at Globex.", "label": "contradiction"}
+{"premise": "The meeting is scheduled for Monday.", "hypothesis": "The meeting is scheduled for Friday.", "label": "contradiction"}
+{"premise": "Priya is a vegetarian.", "hypothesis": "Priya eats meat every day.", "label": "contradiction"}
+{"premise": "Our flight departs at 9am.", "hypothesis": "Our flight departs at 6pm.", "label": "contradiction"}
+{"premise": "The project deadline is in March.", "hypothesis": "The project deadline is in September.", "label": "contradiction"}
+{"premise": "Sam's phone number is 555-0100.", "hypothesis": "Sam's phone number is 555-0199.", "label": "contradiction"}
+{"premise": "Maria lives in Paris, France.", "hypothesis": "Maria lives in Paris.", "label": "entailment"}
+{"premise": "Tom was promoted to senior engineer.", "hypothesis": "Tom is an engineer.", "label": "entailment"}
+{"premise": "Priya adopted two cats last spring.", "hypothesis": "Priya has cats.", "label": "entailment"}
+{"premise": "The conference runs from June 1 to June 3.", "hypothesis": "The conference is in June.", "label": "entailment"}
+{"premise": "Sam bought a red Toyota sedan.", "hypothesis": "Sam owns a car.", "label": "entailment"}
+{"premise": "Our team shipped the release on Tuesday.", "hypothesis": "Our team shipped the release.", "label": "entailment"}
+{"premise": "Lena finished her PhD in chemistry.", "hypothesis": "Lena has a doctorate.", "label": "entailment"}
+{"premise": "Maria lives in Paris.", "hypothesis": "Maria enjoys hiking on weekends.", "label": "neutral"}
+{"premise": "Tom works at Acme Corporation.", "hypothesis": "Tom commutes by train.", "label": "neutral"}
+{"premise": "Priya has a dog named Rex.", "hypothesis": "Priya has a cat named Mittens.", "label": "neutral"}
+{"premise": "The meeting is on Monday.", "hypothesis": "The meeting will be productive.", "label": "neutral"}
+{"premise": "Sam bought a new laptop.", "hypothesis": "Sam prefers mechanical keyboards.", "label": "neutral"}
+{"premise": "Lena moved to Berlin last year.", "hypothesis": "Lena speaks three languages.", "label": "neutral"}
+{"premise": "Our flight departs at 9am.", "hypothesis": "The weather will be sunny.", "label": "neutral"}

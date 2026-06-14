@@ -66,9 +66,33 @@ class Extraction(BaseModel):
     facts: list[Triple] = Field(default_factory=list)
 
 
+_EXTRACT_PROMPT = (
+    "Extract the durable facts stated in the message as subject/predicate/object triples. Use a short "
+    "snake_case predicate. Include only facts that are actually asserted — skip questions, opinions, and "
+    "hypotheticals. If a fact is negated ('no longer', 'stopped'), set polarity to 'negate'.\n\n"
+    "Message: {text}"
+)
+
+
 def extract(text: str, *, client: object | None = None, model: str = "qwen3:8b") -> list[FactDraft]:
-    """Run schema-constrained extraction and normalize. Returns normalized :class:`FactDraft`s."""
-    raise NotImplementedError
+    """Run schema-constrained extraction and normalize. Returns normalized :class:`FactDraft`s.
+
+    ``client`` is any object exposing Ollama's ``chat`` (the real ``ollama`` module by default, lazily
+    imported; a fake in tests). The call is pinned to ``temperature=0, seed=42`` and constrained to
+    :meth:`Extraction.model_json_schema`, so the JSON *shape* is guaranteed by the model; :func:`normalize`
+    is the truthfulness gate that follows (off-vocab predicates and unresolved pronouns are dropped)."""
+    if client is None:  # pragma: no cover - needs Ollama
+        import ollama
+
+        client = ollama
+    response = client.chat(
+        model=model,
+        messages=[{"role": "user", "content": _EXTRACT_PROMPT.format(text=text)}],
+        format=Extraction.model_json_schema(),
+        options={"temperature": 0, "seed": 42},
+    )
+    content = response["message"]["content"]
+    return normalize(Extraction.model_validate_json(content).facts)
 
 
 #: Bare pronouns we refuse as entity ids — an unresolved coreference must not become a fact subject.

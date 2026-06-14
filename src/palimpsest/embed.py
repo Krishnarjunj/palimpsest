@@ -54,10 +54,18 @@ class NomicOllamaBackend:
         return EMBED_DIM
 
     def embed_documents(self, texts: Sequence[str]) -> list[Vector]:  # pragma: no cover - needs Ollama
-        raise NotImplementedError
+        return [self._embed(_NOMIC_DOC_PREFIX + t) for t in texts]
 
     def embed_query(self, text: str) -> Vector:  # pragma: no cover - needs Ollama
-        raise NotImplementedError
+        return self._embed(_NOMIC_QUERY_PREFIX + text)
+
+    def _embed(self, text: str) -> Vector:  # pragma: no cover - needs Ollama
+        """One embed call, with the nomic prefix already applied. The prefix discipline lives here, not
+        at call sites — omitting it silently degrades retrieval with no error."""
+        import ollama
+
+        client = ollama.Client(host=self._host) if self._host else ollama
+        return client.embed(model=self._model, input=text)["embeddings"][0]
 
 
 class BGESentenceTransformerBackend:
@@ -67,16 +75,24 @@ class BGESentenceTransformerBackend:
 
     def __init__(self, model: str = "BAAI/bge-small-en-v1.5") -> None:
         self._model = model
+        self._encoder_obj = None
 
     @property
     def dim(self) -> int:
         return 384
 
     def embed_documents(self, texts: Sequence[str]) -> list[Vector]:  # pragma: no cover - needs torch
-        raise NotImplementedError
+        return [vec.tolist() for vec in self._encoder().encode(list(texts), normalize_embeddings=True)]
 
     def embed_query(self, text: str) -> Vector:  # pragma: no cover - needs torch
-        raise NotImplementedError
+        return self._encoder().encode([text], normalize_embeddings=True)[0].tolist()
+
+    def _encoder(self):  # pragma: no cover - needs torch
+        if self._encoder_obj is None:
+            from sentence_transformers import SentenceTransformer
+
+            self._encoder_obj = SentenceTransformer(self._model)
+        return self._encoder_obj
 
 
 class HashingBowBackend:

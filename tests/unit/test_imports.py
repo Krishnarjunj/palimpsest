@@ -54,11 +54,3 @@ def test_config_dataclasses_construct():
     assert DecayReport(dry_run=True).archived_ids == []
     assert Decision(action=AuditAction.SKIP, reason_code="x", detail="y").incumbent_fact_id is None
     assert AuditAction.QUARANTINE in ACTION_PRIORITY
-
-
-def test_stub_logic_raises_not_implemented():
-    """The not-yet-built entry points should fail loudly, not return a wrong answer."""
-    from palimpsest import extract
-
-    with pytest.raises(NotImplementedError):
-        extract.extract("some text")

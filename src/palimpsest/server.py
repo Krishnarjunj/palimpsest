@@ -91,6 +91,7 @@ def _default_service(db_path: str):  # pragma: no cover - needs Ollama + the nli
     """The production service: nomic embeddings + DeBERTa NLI over a file-backed store. A startup
     ``assert_compatible`` guard fails fast on an embedder/store dimension mismatch."""
     from .embed import NomicOllamaBackend, assert_compatible
+    from .extract import extract
     from .nli import DebertaNliClassifier
     from .service import MemoryService
     from .store import Store
@@ -98,7 +99,9 @@ def _default_service(db_path: str):  # pragma: no cover - needs Ollama + the nli
     embedder = NomicOllamaBackend()
     store = Store(db_path, dim=embedder.dim)
     assert_compatible(embedder.dim, store.dim)
-    return MemoryService(store, embedder=embedder, classifier=DebertaNliClassifier())
+    return MemoryService(
+        store, embedder=embedder, classifier=DebertaNliClassifier(), extractor=extract
+    )
 
 
 def main() -> None:  # pragma: no cover - process entry point

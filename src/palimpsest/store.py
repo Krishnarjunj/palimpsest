@@ -344,6 +344,24 @@ class Store:
             rows = self._conn.execute("SELECT * FROM facts ORDER BY id").fetchall()
         return [_row_to_fact(r) for r in rows]
 
+    def facts_for_entity(self, entity_id: str) -> list[Fact]:
+        """Every fact (any status) for an entity, ordered by id — the substrate for redaction."""
+        rows = self._conn.execute(
+            "SELECT * FROM facts WHERE entity_id=? ORDER BY id", (entity_id,)
+        ).fetchall()
+        return [_row_to_fact(r) for r in rows]
+
+    def delete_fact(self, fact_id: int) -> bool:
+        """Hard-delete a fact with its embedding and access rows (irreversible) — the opt-in
+        destructive path used only by ``forget.purge`` / ``forget.redact``. Returns whether a row went.
+        The ``audit_log`` is intentionally left intact: the reasoning record outlives the fact."""
+        with self.tx():
+            cur = self._conn.execute("DELETE FROM facts WHERE id=?", (fact_id,))
+            vec_table = "vec_facts" if self._vec_enabled else "vec_fallback"
+            self._conn.execute(f"DELETE FROM {vec_table} WHERE fact_id=?", (fact_id,))
+            self._conn.execute("DELETE FROM fact_access WHERE fact_id=?", (fact_id,))
+        return cur.rowcount > 0
+
     # -- retrieval ---------------------------------------------------------------------------------
 
     def search(

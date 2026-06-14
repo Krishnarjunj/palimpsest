@@ -83,6 +83,26 @@ def contradiction_recall(predicted: Sequence[NliLabel | str], gold: Sequence[Nli
     return caught / len(relevant)
 
 
+def cohens_kappa(a: Sequence[NliLabel | str], b: Sequence[NliLabel | str]) -> float:
+    """Cohen's κ between two raters' label sequences — chance-corrected agreement. This is the metric
+    for the local-judge ↔ GPT-4o **calibration note**: it answers "do the two judges agree *beyond
+    chance*?", which raw accuracy cannot. Pure; the judge runs that feed it are gated elsewhere.
+    Returns 1.0 on perfect agreement, 0.0 at chance, negative below chance."""
+    if len(a) != len(b):
+        raise ValueError("rater sequences must be the same length")
+    n = len(a)
+    if n == 0:
+        return 0.0
+    la = [_as_label(x) for x in a]
+    lb = [_as_label(x) for x in b]
+    observed = sum(x == y for x, y in zip(la, lb, strict=True)) / n
+    labels = set(la) | set(lb)
+    expected = sum((la.count(label) / n) * (lb.count(label) / n) for label in labels)
+    if expected >= 1.0:
+        return 1.0
+    return (observed - expected) / (1.0 - expected)
+
+
 def evaluate(classifier: Classifier, gold: Sequence[GoldExample], *, z: float = 1.96) -> dict[str, float]:
     """Run ``classifier`` over ``gold`` and report accuracy / contradiction-recall with Wilson bounds."""
     predicted = [classifier.classify(ex.premise, ex.hypothesis).label for ex in gold]
@@ -114,5 +134,6 @@ __all__ = [
     "wilson_interval",
     "accuracy",
     "contradiction_recall",
+    "cohens_kappa",
     "evaluate",
 ]

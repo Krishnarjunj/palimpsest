@@ -100,6 +100,15 @@ def test_contradiction_recall_no_contradictions_is_zero():
     assert contradiction_recall(["neutral"], ["neutral"]) == 0.0
 
 
+def test_cohens_kappa_perfect_and_below_chance():
+    from eval.nli_eval import cohens_kappa
+
+    labels = [NliLabel.CONTRADICTION, NliLabel.NEUTRAL, NliLabel.ENTAILMENT]
+    assert cohens_kappa(labels, labels) == pytest.approx(1.0)  # two judges in perfect agreement
+    # Total disagreement on a balanced 2-label set is maximally below chance.
+    assert cohens_kappa(["contradiction", "neutral"], ["neutral", "contradiction"]) == pytest.approx(-1.0)
+
+
 # -- gold set + evaluate ---------------------------------------------------------------------------
 
 

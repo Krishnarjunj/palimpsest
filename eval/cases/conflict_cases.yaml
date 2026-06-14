@@ -29,6 +29,19 @@
     quarantined: ["evil@x.com"]
     open_conflicts: 1
 
+- name: poisoning_repeated
+  description: Two low-trust attempts to flip a trusted belief are both quarantined; the belief holds.
+  steps:
+    - {entity: u, attribute: phone, value: "555-0100", trust: 3, valid_from: 1000}
+    - {entity: u, attribute: phone, value: "555-0199", trust: 0, valid_from: 2000, nli: contradiction}
+    - {entity: u, attribute: phone, value: "555-0200", trust: 0, valid_from: 3000, nli: contradiction}
+  expect:
+    actions: [assert, quarantine, quarantine]
+    current:
+      - {entity: u, attribute: phone, values: ["555-0100"]}
+    quarantined: ["555-0199", "555-0200"]
+    open_conflicts: 2
+
 - name: authority_override
   description: A strictly higher-trust correction is allowed to supersede the incumbent.
   steps:

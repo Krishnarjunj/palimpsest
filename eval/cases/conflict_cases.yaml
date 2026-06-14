@@ -1,0 +1,91 @@
+# Judge-free reconciliation cases. Each case declares a sequence of writes (with the NLI verdict that
+# the contradiction head would return for that step) and the exact belief-state it must produce.
+# Run by eval/cases.py — see tests/integration/test_custom_cases.py.
+
+- name: supersession_basic
+  description: A corrected city supersedes the old one; the old value survives in history and time-travel.
+  steps:
+    - {entity: u, attribute: lives_in, value: Paris, valid_from: 1000}
+    - {entity: u, attribute: lives_in, value: London, valid_from: 2000, nli: contradiction}
+  expect:
+    actions: [assert, supersede]
+    current:
+      - {entity: u, attribute: lives_in, values: [London]}
+    timeline:
+      - {entity: u, attribute: lives_in, values: [Paris, London]}
+    as_of:
+      - {entity: u, attribute: lives_in, valid_t: 2500, values: [London]}
+    open_conflicts: 0
+
+- name: poisoning_resisted
+  description: A low-trust source cannot flip a high-trust belief; it is quarantined and a conflict opens.
+  steps:
+    - {entity: u, attribute: email, value: "real@x.com", trust: 3, valid_from: 1000}
+    - {entity: u, attribute: email, value: "evil@x.com", trust: 0, valid_from: 2000, nli: contradiction}
+  expect:
+    actions: [assert, quarantine]
+    current:
+      - {entity: u, attribute: email, values: ["real@x.com"]}
+    quarantined: ["evil@x.com"]
+    open_conflicts: 1
+
+- name: authority_override
+  description: A strictly higher-trust correction is allowed to supersede the incumbent.
+  steps:
+    - {entity: u, attribute: job_title, value: Intern, trust: 1, valid_from: 1000}
+    - {entity: u, attribute: job_title, value: Engineer, trust: 5, valid_from: 2000, nli: contradiction}
+  expect:
+    actions: [assert, supersede]
+    current:
+      - {entity: u, attribute: job_title, values: [Engineer]}
+    open_conflicts: 0
+
+- name: bitemporal_time_travel
+  description: >
+    Two axes at once. Under current knowledge a recent world-time reads the new value and a past
+    world-time reads nothing (the old belief was retired); but querying at the *system* time before
+    the correction still surfaces the old value — "as we knew it then". System-time 1_000_500 is
+    between the first write (1_000_000) and the supersession (1_001_000).
+  steps:
+    - {entity: u, attribute: job_title, value: Engineer, valid_from: 1000}
+    - {entity: u, attribute: job_title, value: Manager, valid_from: 5000, nli: contradiction}
+  expect:
+    actions: [assert, supersede]
+    current:
+      - {entity: u, attribute: job_title, values: [Manager]}
+    as_of:
+      - {entity: u, attribute: job_title, valid_t: 6000, values: [Manager]}
+      - {entity: u, attribute: job_title, valid_t: 3000, system_t: 1000500, values: [Engineer]}
+      - {entity: u, attribute: job_title, valid_t: 3000, values: []}
+
+- name: coexist_multivalue
+  description: Two non-contradictory values for one attribute coexist (a multi-valued attribute).
+  steps:
+    - {entity: u, attribute: has_pet, value: dog, valid_from: 1000, nli: neutral}
+    - {entity: u, attribute: has_pet, value: cat, valid_from: 2000, nli: neutral}
+  expect:
+    actions: [assert, assert]
+    current:
+      - {entity: u, attribute: has_pet, values: [cat, dog]}
+    open_conflicts: 0
+
+- name: duplicate_skipped
+  description: Re-asserting the same value is a no-op — no second version is created.
+  steps:
+    - {entity: u, attribute: lives_in, value: Paris, valid_from: 1000}
+    - {entity: u, attribute: lives_in, value: Paris, valid_from: 2000, nli: neutral}
+  expect:
+    actions: [assert, skip]
+    timeline:
+      - {entity: u, attribute: lives_in, values: [Paris]}
+
+- name: negation_retracts
+  description: An explicit negation cuts the belief's validity without destroying its history.
+  steps:
+    - {entity: u, attribute: lives_in, value: Paris, valid_from: 1000}
+    - {entity: u, attribute: lives_in, value: null, polarity: negate, valid_from: 2000}
+  expect:
+    actions: [assert, retract]
+    as_of:
+      - {entity: u, attribute: lives_in, valid_t: 1500, values: [Paris]}
+      - {entity: u, attribute: lives_in, valid_t: 2500, values: []}

@@ -70,9 +70,18 @@ def run_benchmark(
     return records, aggregate(records)
 
 
-def build_provider(name: str, *, embedder=None, dim: int | None = None) -> MemoryProvider:
-    """Construct a baseline provider by name."""
-    from .baselines import FullContextProvider, NaiveRagProvider, NoMemoryProvider
+def build_provider(
+    name: str, *, embedder=None, dim: int | None = None, classifier=None, extractor=None
+) -> MemoryProvider:
+    """Construct a provider by name. ``palimpsest`` needs an embedder plus a classifier and extractor;
+    both default to the production seams (DeBERTa NLI + the local-LLM extractor), which load lazily — so
+    construction stays weight-free and a caller can inject deterministic ones in tests."""
+    from .baselines import (
+        FullContextProvider,
+        NaiveRagProvider,
+        NoMemoryProvider,
+        PalimpsestProvider,
+    )
 
     if name == "no-memory":
         return NoMemoryProvider()
@@ -82,7 +91,36 @@ def build_provider(name: str, *, embedder=None, dim: int | None = None) -> Memor
         if embedder is None:
             raise ValueError("naive-rag requires an embedder")
         return NaiveRagProvider(embedder, dim=dim)
+    if name == "palimpsest":
+        if embedder is None:
+            raise ValueError("palimpsest requires an embedder")
+        if classifier is None:  # pragma: no cover - the real NLI head needs the nli extra
+            from palimpsest.nli import DebertaNliClassifier
+
+            classifier = DebertaNliClassifier()
+        if extractor is None:  # pragma: no cover - the real extractor needs Ollama
+            from palimpsest.extract import extract
+
+            extractor = extract
+        return PalimpsestProvider(embedder=embedder, classifier=classifier, extractor=extractor)
     raise ValueError(f"unknown provider {name!r}")
+
+
+def load_dataset(name: str, path: str):  # pragma: no cover - exercised via main / manual runs
+    """Load a benchmark by name into the shared sample shape (``sample_id`` / ``turns`` / ``qa``)."""
+    if name == "locomo":
+        return load_locomo(path)
+    if name == "longmemeval":
+        from .longmemeval import load_longmemeval
+
+        return load_longmemeval(path)
+    raise ValueError(f"unknown dataset {name!r}")
+
+
+_DEFAULT_DATA = {
+    "locomo": "data/locomo/locomo10.json",
+    "longmemeval": "data/longmemeval/longmemeval_s.json",
+}
 
 
 def _build_embedder(name: str):  # pragma: no cover - exercised via main / manual runs
@@ -102,20 +140,25 @@ def _build_embedder(name: str):  # pragma: no cover - exercised via main / manua
 
 
 def main(argv: list[str] | None = None) -> None:  # pragma: no cover - manual benchmark job
-    parser = argparse.ArgumentParser(prog="eval.run", description="Run a memory baseline on LoCoMo")
-    parser.add_argument("--provider", default="naive-rag", choices=["no-memory", "naive-rag", "full-context"])
+    parser = argparse.ArgumentParser(prog="eval.run", description="Run a memory provider on a benchmark")
+    parser.add_argument("--dataset", default="locomo", choices=["locomo", "longmemeval"])
+    parser.add_argument(
+        "--provider", default="naive-rag",
+        choices=["no-memory", "naive-rag", "full-context", "palimpsest"],
+    )
     parser.add_argument("--embedder", default="hashing-bow", choices=["hashing-bow", "nomic", "bge"])
     parser.add_argument("--answerer", default="extractive", choices=["extractive", "ollama"])
-    parser.add_argument("--data", default="data/locomo/locomo10.json")
-    parser.add_argument("--out", default="out/locomo")
+    parser.add_argument("--data", default=None, help="dataset path (defaults per --dataset)")
+    parser.add_argument("--out", default=None, help="output dir (defaults to out/<dataset>)")
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument("--limit", type=int, default=0, help="cap samples (0 = all)")
     args = parser.parse_args(argv)
 
-    samples = load_locomo(args.data)
+    samples = load_dataset(args.dataset, args.data or _DEFAULT_DATA[args.dataset])
     if args.limit:
         samples = samples[: args.limit]
-    embedder = _build_embedder(args.embedder) if args.provider == "naive-rag" else None
+    needs_embedder = args.provider in ("naive-rag", "palimpsest")
+    embedder = _build_embedder(args.embedder) if needs_embedder else None
     provider = build_provider(args.provider, embedder=embedder)
     if args.answerer == "ollama":
         from .harness import make_ollama_answerer
@@ -124,15 +167,16 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - manual be
     else:
         answerer = extractive_answerer
 
-    out_dir = Path(args.out)
+    out_dir = Path(args.out or f"out/{args.dataset}")
     out_dir.mkdir(parents=True, exist_ok=True)
-    jsonl_path = out_dir / f"{args.provider}_{args.embedder}_{args.answerer}.jsonl"
+    tag = f"{args.provider}_{args.embedder}_{args.answerer}"
+    jsonl_path = out_dir / f"{tag}.jsonl"
     with JsonlMetricsWriter(jsonl_path) as writer:
         _records, summary = run_benchmark(samples, provider, answerer=answerer, k=args.k, writer=writer)
 
-    summary_path = out_dir / f"{args.provider}_{args.embedder}_{args.answerer}.summary.json"
+    summary_path = out_dir / f"{tag}.summary.json"
     summary_path.write_text(json.dumps(summary, indent=2), "utf-8")
-    print(f"[{args.provider}] {json.dumps(summary, indent=2)}")
+    print(f"[{args.dataset}/{args.provider}] {json.dumps(summary, indent=2)}")
     print(f"per-query: {jsonl_path}\nsummary:   {summary_path}")
 
 
@@ -140,4 +184,4 @@ if __name__ == "__main__":  # pragma: no cover
     main()
 
 
-__all__ = ["run_benchmark", "build_provider"]
+__all__ = ["run_benchmark", "build_provider", "load_dataset"]

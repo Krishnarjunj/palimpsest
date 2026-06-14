@@ -59,3 +59,19 @@ def test_provider_reset_clears_the_store():
     provider.reset()
     block, ids = provider.context("u lives_in")
     assert block == "" and ids == []
+
+
+def test_build_provider_constructs_palimpsest_with_injected_seams():
+    """The eval-runner wiring for `--provider palimpsest`, exercised weight-free (injected NLI/extractor
+    instead of the lazy DeBERTa + Ollama defaults)."""
+    from eval.run import build_provider
+
+    from fakes import StubClassifier
+
+    provider = build_provider(
+        "palimpsest", embedder=HashingBowBackend(dim=256),
+        classifier=StubClassifier(), extractor=_line_extractor,
+    )
+    assert provider.name == "palimpsest"
+    provider.ingest("u lives_in Paris", occurred_at=1_000)
+    assert provider.context("u lives_in")[0]  # the wired provider ingests and serves context

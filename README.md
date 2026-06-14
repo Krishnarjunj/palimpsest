@@ -56,10 +56,14 @@ ruff clean, no weights or network in CI** — and **no `NotImplementedError` stu
 - **Evidence** — an **ablation harness** that quantifies what each component buys (reconciliation +0.400,
   trust +0.200, abstention +0.200) with a generated report. See [`docs/RESULTS.md`](docs/RESULTS.md).
 
-**Runtime-gated (not a code gap):** every module is implemented and CI-green, but the paths that touch a
-model — the real `nomic`/`bge` embedders, the DeBERTa NLI head, and the LLM extractor — are exercised
-with injected fakes in CI and need **Ollama + the `nli` extra** to *run for real*. So what is still
-*unmeasured* (not unbuilt) is the LongMemEval knowledge-update/temporal benchmark number and the NLI
+**Runtime-gated (not a code gap):** every module is implemented and CI-green; the paths that touch a
+model — the real `nomic`/`bge` embedders, the DeBERTa NLI head, the LLM extractor — run with injected
+fakes in CI and need a live model to run for real. `scripts/setup_ollama.sh` is the one-command bridge
+(installs the `nli`/`mcp` extras, pulls the models, health-checks the server); the nomic embedding path
+is **verified live** by `tests/integration/test_ollama_e2e.py` (real 768-dim semantic recall, skipped
+unless Ollama is up). Run the real benchmark with
+`uv run python -m eval.run --dataset longmemeval --provider palimpsest --embedder nomic --answerer ollama`.
+What is still *unmeasured* (not unbuilt) is the LongMemEval knowledge-update/temporal number and the NLI
 gold-set bar against real weights. Beyond that, only the **stretch** items remain (BEAM scale curve,
 LongMemEval_M, an optional paid GPT-4o judge anchor, a graph variant).
 

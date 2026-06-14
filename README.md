@@ -46,8 +46,12 @@ a pure, table-driven decision policy (supersede / quarantine / merge / skip / co
 resistance by `trust_level`), the `ingest` reconciler, a DeBERTa-v3 NLI seam with a gold-set
 contradiction-recall gate, a **judge-free custom test set** (supersession / contradiction / bitemporal
 time-travel — 7/7 passing in CI with no weights), the LongMemEval_S loader, and a `PalimpsestProvider`
-that reconciles writes and abstains instead of confabulating — see [`docs/RESULTS.md`](docs/RESULTS.md).
-Next: the forgetting subsystem, the MCP server, and the evidence/charts.
+that reconciles writes and abstains instead of confabulating. And — now — the **forgetting subsystem**:
+reversible policy-driven decay (dry-run by default), `archive`/`restore` (a retired fact leaves recall
+but stays in history), opt-in `purge`/`redact` (right-to-be-forgotten, with the audit trail surviving
+the fact), and a conflict **review surface** (`conflicts()` / accept-or-dismiss a quarantine) — with
+the *episodes-are-sacred* invariant enforced by test. See [`docs/RESULTS.md`](docs/RESULTS.md).
+Next: the MCP server (six tools, stdio) and the evidence/charts (ablations + poisoning matrix).
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md)
 for locked decisions + pinned versions.

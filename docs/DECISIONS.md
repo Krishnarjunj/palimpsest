@@ -17,6 +17,7 @@ diverge.
 | Repo hosting | **Local-only for now** | Git stays local under `Krishnarjunj <krishnarjunasta@gmail.com>`; CI authored but not run remotely until a remote is added |
 | License | **Apache-2.0** (code) | Datasets are NOT committed; downloaded via `eval/scripts/download_*.py` |
 | Conflict trust policy | **equal trust supersedes by recency; only *strictly-lower* trust is quarantined** | knowledge-updates apply by default (the common case is equal trust); poisoning resistance triggers precisely when a candidate's `trust_level` is below the incumbent's. Encoded as `PolicyConfig.equal_trust_supersedes=True`; a low NLI margin (`< uncertainty_margin`) downgrades a verdict to UNCERTAIN → quarantine |
+| Forgetting model | **archive = reversible status flip; only `purge`/`redact` hard-delete (opt-in); `episodes` never decayed** | `run_decay` is `dry_run` by default; a retired fact stays in `timeline`; `restore` reconstructs the prior status from the system axis (superseded vs active); the `audit_log` record outlives a purged fact. Episodic memory is the rebuildable source of truth and is never touched by decay |
 
 ---
 

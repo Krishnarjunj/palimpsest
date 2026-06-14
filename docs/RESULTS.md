@@ -80,6 +80,29 @@ weight-free seams.
 > loader (`eval/longmemeval.py`), the provider, the policy, and the NLI gate are all complete and
 > CI-green; generating that benchmark table is a run-with-Ollama step, not a code step.
 
+## Forgetting + review — reversible by default
+
+Forgetting is the other half of the write-path thesis: a memory that never retires anything is as
+useless as one that overwrites silently. Every behavior below is pinned by an **exact-assertion** test
+(`tests/unit/test_forget.py`, `tests/unit/test_conflict.py`) — judge-free, no weights.
+
+| Behavior | Guarantee (test) |
+|---|---|
+| `run_decay` (3 rules: superseded-grace / TTL / low-confidence-unaccessed) | `dry_run=True` **by default** — lists what *would* go, mutates nothing; boundaries are `>=` for determinism |
+| `archive` → `restore` | a retired fact leaves `current`/recall but **stays in `timeline`**; restore returns it to the status the *system axis* implies (superseded predecessors never resurrect as a 2nd live belief) |
+| **changed → retired → still in history** | supersede then archive the predecessor; `timeline` still reads `[old, new]`, `current` reads `[new]` |
+| **bounded under churn** | 6 supersessions of one slot + a grace-0 decay → exactly **1 active**, **0 superseded** left live (retired versions archived) |
+| **episodes are sacred** | an aggressive decay archives facts but `episodes` are **never** touched (semantic memory is derived; episodic is the source of truth) |
+| `purge` / `redact` (right-to-be-forgotten) | hard-delete is **opt-in** and irreversible; the fact and its embedding go, but the `audit_log` reasoning record **survives** the fact it describes |
+| **conflict review** `conflicts()` / `resolve_conflict(accept=…)` | a quarantine can be **accepted** (candidate promoted over the incumbent — a deferred supersession) or **dismissed** (candidate archived, belief held); either way the `conflicts` row resolves |
+
+The invariant worth stating plainly: **nothing in Palimpsest hard-deletes without an explicit opt-in.**
+Decay archives (a reversible status flip); supersession closes a system axis; quarantine isolates. Only
+`purge`/`redact` destroy, and only when a caller asks.
+
+> **Deferred to Phase 5 (evidence):** the *−forgetting ablation* (quantifying what bounded-decay buys
+> on store size / retrieval under churn) lands with the ablation matrix and charts, not here.
+
 ## Reproduce
 
 ```bash

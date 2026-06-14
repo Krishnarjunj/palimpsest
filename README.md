@@ -38,8 +38,8 @@ The only non-zero input is your own hardware + time + electricity. Tuned for **1
 
 ## Status
 
-✅ **Core build complete (phases 0–5).** Every layer is in and CI-green — **196 tests, ~94% coverage,
-ruff clean, no weights or network in CI**:
+✅ **Core build complete (phases 0–5).** Every layer is in and CI-green — **201 tests, ~94% coverage,
+ruff clean, no weights or network in CI** — and **no `NotImplementedError` stubs remain**:
 
 - **Store** — SQLite + sqlite-vec with a tested numpy-fallback search that returns identical ordered ids.
 - **Bitemporal versioning** — assert / supersede / retract / time-travel `as_of` over two time axes.
@@ -50,14 +50,18 @@ ruff clean, no weights or network in CI**:
 - **Forgetting** — reversible policy decay (dry-run default), `archive`/`restore`, opt-in `purge`/`redact`
   (right-to-be-forgotten, audit trail outlives the fact); *episodes are never decayed*. Plus a conflict
   **review surface** (`conflicts()` / accept-or-dismiss).
+- **Ingestion** — schema-constrained LLM **extraction** (`extract`) and idempotent, crash-safe
+  episodic→semantic **consolidation** (`consolidate`), both tested weight-free against injected clients.
 - **MCP server** — the whole layer as six stdio tools over a transport-free, fakes-testable `MemoryService`.
 - **Evidence** — an **ablation harness** that quantifies what each component buys (reconciliation +0.400,
   trust +0.200, abstention +0.200) with a generated report. See [`docs/RESULTS.md`](docs/RESULTS.md).
 
-**Ollama-gated (not a code gap):** the LongMemEval knowledge-update/temporal benchmark numbers and the
-free-text `remember` extractor need a local LLM + the DeBERTa weights, which this environment lacks; the
-loaders, provider, policy, and NLI gate are all complete and CI-green. Remaining: the **stretch** items
-(BEAM scale curve, LongMemEval_M, an optional paid GPT-4o judge anchor, a graph variant).
+**Runtime-gated (not a code gap):** every module is implemented and CI-green, but the paths that touch a
+model — the real `nomic`/`bge` embedders, the DeBERTa NLI head, and the LLM extractor — are exercised
+with injected fakes in CI and need **Ollama + the `nli` extra** to *run for real*. So what is still
+*unmeasured* (not unbuilt) is the LongMemEval knowledge-update/temporal benchmark number and the NLI
+gold-set bar against real weights. Beyond that, only the **stretch** items remain (BEAM scale curve,
+LongMemEval_M, an optional paid GPT-4o judge anchor, a graph variant).
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md)
 for locked decisions + pinned versions.

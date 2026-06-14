@@ -1,0 +1,32 @@
+[
+  {
+    "question_id": "ku_001",
+    "question_type": "knowledge-update",
+    "question": "Where does the user currently work?",
+    "answer": "Globex",
+    "question_date": "2023/06/01 (Thu) 10:00",
+    "haystack_sessions": [
+      [
+        {"role": "user", "content": "I just started at Acme as an analyst."},
+        {"role": "assistant", "content": "Congrats on the new role at Acme!"}
+      ],
+      [
+        {"role": "user", "content": "Update: I moved to Globex last week."},
+        {"role": "assistant", "content": "Noted, you now work at Globex."}
+      ]
+    ],
+    "haystack_dates": ["2023/05/20 (Sat) 02:21", "2023/05/28 (Sun) 14:05"]
+  },
+  {
+    "question_id": "temp_001",
+    "question_type": "temporal-reasoning",
+    "question": "Which city did the user visit first?",
+    "answer": "Rome",
+    "question_date": "2023/06/02 (Fri) 09:00",
+    "haystack_sessions": [
+      [{"role": "user", "content": "I visited Rome in March."}],
+      [{"role": "user", "content": "I went to Berlin in May."}]
+    ],
+    "haystack_dates": ["2023/03/15 (Wed) 12:00", "2023/05/10 (Wed) 08:30"]
+  }
+]

@@ -50,8 +50,11 @@ that reconciles writes and abstains instead of confabulating. And — now — th
 reversible policy-driven decay (dry-run by default), `archive`/`restore` (a retired fact leaves recall
 but stays in history), opt-in `purge`/`redact` (right-to-be-forgotten, with the audit trail surviving
 the fact), and a conflict **review surface** (`conflicts()` / accept-or-dismiss a quarantine) — with
-the *episodes-are-sacred* invariant enforced by test. See [`docs/RESULTS.md`](docs/RESULTS.md).
-Next: the MCP server (six tools, stdio) and the evidence/charts (ablations + poisoning matrix).
+the *episodes-are-sacred* invariant enforced by test. And — now — the **MCP server**: the whole layer as
+six stdio tools (`remember` / `recall` / `update` / `forget` / `conflicts` / `timeline`) over a
+transport-free `MemoryService` that is unit-tested with fakes (no `mcp`, no weights), including the
+vertical slice write→conflict→recall→history. See [`docs/RESULTS.md`](docs/RESULTS.md).
+Next: the evidence layer — poisoning cases, the ablation matrix, and the report charts.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md)
 for locked decisions + pinned versions.

@@ -103,10 +103,27 @@ Decay archives (a reversible status flip); supersession closes a system axis; qu
 > **Deferred to Phase 5 (evidence):** the *−forgetting ablation* (quantifying what bounded-decay buys
 > on store size / retrieval under churn) lands with the ablation matrix and charts, not here.
 
+## MCP server — the whole layer as six tools
+
+Palimpsest ships as an MCP server (the `palimpsest` console script, stdio by default) exposing six
+tools — **`remember`**, **`recall`**, **`update`**, **`forget`**, **`conflicts`**, **`timeline`** — so a
+second, independent MCP client reads and writes memory with zero custom glue. The logic is a
+transport-free `MemoryService`, so it is unit-tested with fakes — no `mcp`, no weights
+(`tests/unit/test_service.py`), including the **vertical slice**: write → conflict-on-key → recall →
+bitemporal history, all green. The real client↔server roundtrip (`tests/integration/test_mcp_roundtrip.py`)
+is `importorskip("mcp")`-gated and skips in CI.
+
+The boundary discipline is enforced exactly here: **epoch-ms internally, ISO-8601 only at the tool edge**
+(open bounds render as the `9999-12-31T23:59:59Z` display sentinel). `recall` returns an explicit
+`status: "unknown"` rather than guessing; `forget`'s `purge`/`redact` refuse to run unless the server
+was started with hard-purge enabled (`DecayPolicy.allow_hard_purge`).
+
 ## Reproduce
 
 ```bash
 uv run python -m eval.cases                                    # 7/7 judge-free reconciliation cases
+# Serve the layer over MCP (needs the mcp extra; Ollama + the nli extra for the real embedder/NLI):
+uv pip install -e ".[mcp,nli]" && palimpsest --db memory.db    # stdio MCP server, six tools
 uv run python -m eval.scripts.download_locomo                 # → data/locomo/locomo10.json (gitignored)
 uv run python -m eval.run --provider naive-rag   --embedder hashing-bow --answerer extractive
 uv run python -m eval.run --provider no-memory

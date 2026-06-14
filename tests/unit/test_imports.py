@@ -58,7 +58,7 @@ def test_config_dataclasses_construct():
 
 def test_stub_logic_raises_not_implemented():
     """The not-yet-built entry points should fail loudly, not return a wrong answer."""
-    from palimpsest import conflict
+    from palimpsest import extract
 
     with pytest.raises(NotImplementedError):
-        conflict.decide(None, [])
+        extract.extract("some text")

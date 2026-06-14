@@ -38,23 +38,26 @@ The only non-zero input is your own hardware + time + electricity. Tuned for **1
 
 ## Status
 
-🚧 **Active build.** Landed so far: the SQLite + sqlite-vec store (with a tested numpy-fallback search
-that returns identical ordered ids), bitemporal versioning (assert / supersede / retract / time-travel
-`as_of`), the read path (`recall` with composite ranking + abstention), a baseline eval harness with a
-reproducible **LoCoMo** number for naive-RAG, and — now — the **conflict-resolution write pipeline**:
-a pure, table-driven decision policy (supersede / quarantine / merge / skip / coexist, with poisoning
-resistance by `trust_level`), the `ingest` reconciler, a DeBERTa-v3 NLI seam with a gold-set
-contradiction-recall gate, a **judge-free custom test set** (supersession / contradiction / bitemporal
-time-travel — 7/7 passing in CI with no weights), the LongMemEval_S loader, and a `PalimpsestProvider`
-that reconciles writes and abstains instead of confabulating. And — now — the **forgetting subsystem**:
-reversible policy-driven decay (dry-run by default), `archive`/`restore` (a retired fact leaves recall
-but stays in history), opt-in `purge`/`redact` (right-to-be-forgotten, with the audit trail surviving
-the fact), and a conflict **review surface** (`conflicts()` / accept-or-dismiss a quarantine) — with
-the *episodes-are-sacred* invariant enforced by test. And — now — the **MCP server**: the whole layer as
-six stdio tools (`remember` / `recall` / `update` / `forget` / `conflicts` / `timeline`) over a
-transport-free `MemoryService` that is unit-tested with fakes (no `mcp`, no weights), including the
-vertical slice write→conflict→recall→history. See [`docs/RESULTS.md`](docs/RESULTS.md).
-Next: the evidence layer — poisoning cases, the ablation matrix, and the report charts.
+✅ **Core build complete (phases 0–5).** Every layer is in and CI-green — **196 tests, ~94% coverage,
+ruff clean, no weights or network in CI**:
+
+- **Store** — SQLite + sqlite-vec with a tested numpy-fallback search that returns identical ordered ids.
+- **Bitemporal versioning** — assert / supersede / retract / time-travel `as_of` over two time axes.
+- **Read path** — `recall` with composite ranking and **abstention** (`unknown`, never a confabulation).
+- **Conflict-resolution write pipeline** — a pure, table-driven policy (supersede / quarantine / merge /
+  skip / coexist / retract) with **poisoning resistance** by `trust_level`, a DeBERTa-v3 NLI seam behind a
+  gold-set contradiction-recall gate, and a **judge-free custom test set** (8/8 in CI, no weights).
+- **Forgetting** — reversible policy decay (dry-run default), `archive`/`restore`, opt-in `purge`/`redact`
+  (right-to-be-forgotten, audit trail outlives the fact); *episodes are never decayed*. Plus a conflict
+  **review surface** (`conflicts()` / accept-or-dismiss).
+- **MCP server** — the whole layer as six stdio tools over a transport-free, fakes-testable `MemoryService`.
+- **Evidence** — an **ablation harness** that quantifies what each component buys (reconciliation +0.400,
+  trust +0.200, abstention +0.200) with a generated report. See [`docs/RESULTS.md`](docs/RESULTS.md).
+
+**Ollama-gated (not a code gap):** the LongMemEval knowledge-update/temporal benchmark numbers and the
+free-text `remember` extractor need a local LLM + the DeBERTa weights, which this environment lacks; the
+loaders, provider, policy, and NLI gate are all complete and CI-green. Remaining: the **stretch** items
+(BEAM scale curve, LongMemEval_M, an optional paid GPT-4o judge anchor, a graph variant).
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md)
 for locked decisions + pinned versions.

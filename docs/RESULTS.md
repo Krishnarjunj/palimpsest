@@ -118,10 +118,47 @@ The boundary discipline is enforced exactly here: **epoch-ms internally, ISO-860
 `status: "unknown"` rather than guessing; `forget`'s `purge`/`redact` refuse to run unless the server
 was started with hard-purge enabled (`DecayPolicy.allow_hard_purge`).
 
+## Evidence — what each component buys (ablation)
+
+A differentiator claim is only evidence if the number *moves* when you remove the mechanism. The
+ablation harness (`eval/ablations.py`) runs a labeled scenario set under four configurations and reports
+the per-component delta — deterministic, judge-free, weight-free, and asserted in CI
+(`tests/unit/test_ablations.py`). Generate the full report with `python -m eval.report`.
+
+```
+        full | ############################## | 1.000
+ no_conflict | ##################             | 0.600
+    no_trust | ######################## ..    | 0.800
+  no_abstain | ######################## ..    | 0.800
+```
+
+| Removed component | accuracy | Δ vs full (what it buys) | fails |
+|---|---:|---:|---|
+| −conflict (naive append) | 0.600 | **+0.400** | stale-retrieval **and** poisoning |
+| −trust | 0.800 | **+0.200** | poisoning |
+| −abstain | 0.800 | **+0.200** | abstention |
+
+**Reading it honestly.** A useful, non-obvious finding falls out of this: recall's recency decay already
+gets *simple* single-slot updates right even with naive append (the newer fact outranks the old), so
+"knowledge update" alone does **not** isolate the conflict layer. What reconciliation uniquely buys is
+**retrieval hygiene** — when a query is lexically closer to the *old* value, only retiring that value
+keeps it out of the result — plus **poisoning resistance**. Trust isolates the latter: strip it and the
+newer malicious write supersedes a trusted belief. Abstention buys the honest `unknown` over a confident
+guess. Naive append subsumes both protections, so it costs the most (+0.400).
+
+**Calibration note (methodology).** Judge-based numbers (LoCoMo/LongMemEval) are labeled *directional*
+because a local judge mis-scores relative to a GPT-4-class one. The intended calibration is Cohen's κ
+between the local judge and a GPT-4o judge over a labeled sample — chance-corrected agreement, not raw
+accuracy. The statistic is implemented and unit-tested (`eval.nli_eval.cohens_kappa`); the paid GPT-4o
+run that feeds it is out of scope for this $0/local build, so no κ number is claimed here — only the
+method and the headline differentiator claims (which rest on the judge-free evidence above).
+
 ## Reproduce
 
 ```bash
-uv run python -m eval.cases                                    # 7/7 judge-free reconciliation cases
+uv run python -m eval.cases                                    # 8/8 judge-free reconciliation cases
+uv run python -m eval.ablations                                # per-component "buys +X" deltas
+uv run python -m eval.report                                   # → out/report.md (master table + charts)
 # Serve the layer over MCP (needs the mcp extra; Ollama + the nli extra for the real embedder/NLI):
 uv pip install -e ".[mcp,nli]" && palimpsest --db memory.db    # stdio MCP server, six tools
 uv run python -m eval.scripts.download_locomo                 # → data/locomo/locomo10.json (gitignored)

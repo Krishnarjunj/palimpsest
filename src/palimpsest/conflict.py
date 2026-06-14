@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from . import versioning
 from .ports import (
+    INF,
     AuditAction,
     AuditEntry,
     CandidateFact,
@@ -27,6 +28,7 @@ from .ports import (
     ClassifierResult,
     Clock,
     Conflict,
+    ConflictState,
     Fact,
     FactStatus,
     NliLabel,
@@ -355,4 +357,62 @@ def ingest(
     return [ingest_fact(store, c, classifier=classifier, clock=clock, policy=policy) for c in candidates]
 
 
-__all__ = ["PolicyConfig", "Decision", "ACTION_PRIORITY", "decide", "ingest_fact", "ingest"]
+# --------------------------------------------------------------------------------------------------
+# Review surface
+# --------------------------------------------------------------------------------------------------
+
+
+def conflicts(store: Store, entity_id: str | None = None, attribute: str | None = None) -> list[Conflict]:
+    """The open review surface: the conflicts a write could not safely auto-apply (the quarantines),
+    optionally filtered to a slot. This is what a human or agent triages."""
+    return store.open_conflicts(entity_id, attribute)
+
+
+def resolve_conflict(
+    store: Store, conflict_id: int, *, accept: bool, clock: Clock, reason: str | None = None
+) -> Conflict | None:
+    """Resolve an open conflict. ``accept=True`` **promotes** the quarantined candidate over the
+    incumbent (the candidate becomes the active belief, the incumbent is system-closed — a deferred
+    supersession); ``accept=False`` **dismisses** the candidate (archived) and keeps the incumbent.
+    Either way the conflict is marked resolved. Returns the resolved :class:`Conflict`, or ``None`` if
+    it was unknown or already resolved."""
+    now = clock.now_ms()
+    conflict = store.get_conflict(conflict_id)
+    if conflict is None or conflict.state is ConflictState.RESOLVED:
+        return None
+    candidate = store.get_fact(conflict.candidate_fact_id) if conflict.candidate_fact_id is not None else None
+    incumbent = store.get_fact(conflict.incumbent_fact_id) if conflict.incumbent_fact_id is not None else None
+    with store.tx():
+        if accept and candidate is not None:
+            if incumbent is not None and incumbent.superseded_at == INF:
+                store.set_fact_fields(incumbent.id, status=FactStatus.SUPERSEDED, superseded_at=now)
+            store.set_fact_fields(candidate.id, status=FactStatus.ACTIVE)
+            store.add_audit(
+                AuditEntry(
+                    action=AuditAction.SUPERSEDE, reason=reason or "conflict_accepted", at=now,
+                    fact_id=candidate.id, related_fact_id=incumbent.id if incumbent else None,
+                    conflict_id=conflict_id,
+                )
+            )
+        elif candidate is not None:
+            store.set_fact_fields(candidate.id, status=FactStatus.ARCHIVED)
+            store.add_audit(
+                AuditEntry(
+                    action=AuditAction.ARCHIVE, reason=reason or "conflict_rejected", at=now,
+                    fact_id=candidate.id, conflict_id=conflict_id,
+                )
+            )
+        store.resolve_conflict(conflict_id, now)
+    return store.get_conflict(conflict_id)
+
+
+__all__ = [
+    "PolicyConfig",
+    "Decision",
+    "ACTION_PRIORITY",
+    "decide",
+    "ingest_fact",
+    "ingest",
+    "conflicts",
+    "resolve_conflict",
+]

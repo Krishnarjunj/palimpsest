@@ -479,6 +479,10 @@ class Store:
         sql += " ORDER BY id"
         return [_row_to_conflict(r) for r in self._conn.execute(sql, tuple(params)).fetchall()]
 
+    def get_conflict(self, conflict_id: int) -> Conflict | None:
+        row = self._conn.execute("SELECT * FROM conflicts WHERE id=?", (conflict_id,)).fetchone()
+        return _row_to_conflict(row) if row else None
+
     def resolve_conflict(self, conflict_id: int, at: int) -> None:
         self._conn.execute(
             "UPDATE conflicts SET state=?, resolved_at=? WHERE id=?",

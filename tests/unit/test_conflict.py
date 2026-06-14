@@ -13,6 +13,7 @@ from palimpsest.ports import (
     AuditAction,
     CandidateFact,
     ClassifierResult,
+    ConflictState,
     Fact,
     FactStatus,
     NliLabel,
@@ -247,3 +248,49 @@ def test_ingest_batch_returns_one_decision_each(store, embedder, classifier, clo
     ]
     decisions = C.ingest(store, cands, classifier=classifier, clock=clock)
     assert [d.action for d in decisions] == [AuditAction.ASSERT, AuditAction.ASSERT]
+
+
+# -- review surface: conflicts() + resolve_conflict ------------------------------------------------
+
+
+def _quarantine(store, embedder, clock):
+    """Drive a poisoning quarantine and return the open conflict it opened."""
+    from fakes import StubClassifier
+
+    classifier = StubClassifier()
+    ingest_fact(store, _emb(embedder, _cand(attribute="email", value="real@x.com", trust=3)),
+                classifier=classifier, clock=clock)
+    classifier.set("u email real@x.com", "u email evil@x.com", _res(NliLabel.CONTRADICTION))
+    ingest_fact(store, _emb(embedder, _cand(attribute="email", value="evil@x.com", trust=0)),
+                classifier=classifier, clock=clock.advance(1000))
+    return store.open_conflicts("u", "email")[0]
+
+
+def test_conflicts_surface_lists_open(store, embedder, clock):
+    _quarantine(store, embedder, clock)
+    assert len(C.conflicts(store)) == 1
+    assert C.conflicts(store, "u", "email")[0].label == "contradiction"
+
+
+def test_resolve_accept_promotes_quarantined_candidate(store, embedder, clock):
+    conflict = _quarantine(store, embedder, clock)
+    resolved = C.resolve_conflict(store, conflict.id, accept=True, clock=clock.advance(1000))
+    assert resolved is not None and resolved.state is ConflictState.RESOLVED
+    assert [f.value for f in V.current(store, "u", "email")] == ["evil@x.com"]  # candidate promoted
+    assert C.conflicts(store) == []
+
+
+def test_resolve_reject_keeps_incumbent_and_archives_candidate(store, embedder, clock):
+    conflict = _quarantine(store, embedder, clock)
+    C.resolve_conflict(store, conflict.id, accept=False, clock=clock.advance(1000))
+    assert [f.value for f in V.current(store, "u", "email")] == ["real@x.com"]  # belief held
+    archived = [f.value for f in store.all_facts() if f.status is FactStatus.ARCHIVED]
+    assert archived == ["evil@x.com"]
+    assert C.conflicts(store) == []
+
+
+def test_resolve_unknown_or_already_resolved_returns_none(store, embedder, clock):
+    assert C.resolve_conflict(store, 999, accept=True, clock=clock) is None
+    conflict = _quarantine(store, embedder, clock)
+    C.resolve_conflict(store, conflict.id, accept=True, clock=clock.advance(1000))
+    assert C.resolve_conflict(store, conflict.id, accept=True, clock=clock.advance(1000)) is None

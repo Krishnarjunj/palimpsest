@@ -17,8 +17,8 @@ import os
 import urllib.request
 from pathlib import Path
 
-#: Best-effort default; override with --url / LONGMEMEVAL_URL if the mirror moves or requires auth.
-DEFAULT_URL = "https://huggingface.co/datasets/xiaowu0162/longmemeval/resolve/main/longmemeval_s.json"
+#: The HuggingFace mirror of LongMemEval_S (~264 MB). Override with --url / LONGMEMEVAL_URL if it moves.
+DEFAULT_URL = "https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json"
 DEST = Path("data/longmemeval/longmemeval_s.json")
 
 

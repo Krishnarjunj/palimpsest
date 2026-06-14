@@ -9,8 +9,14 @@ All implement ``harness.MemoryProvider``; the claim is *lift* over these on one 
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+from palimpsest import conflict
+from palimpsest.conflict import PolicyConfig
 from palimpsest.embed import EMBED_DIM
-from palimpsest.ports import Embedder, Fact
+from palimpsest.extract import to_candidates
+from palimpsest.ports import Classifier, Embedder, Fact, FactDraft
+from palimpsest.recall import recall
 from palimpsest.store import Store
 
 
@@ -86,23 +92,116 @@ class NaiveRagProvider:
         return block, [h.fact.id for h in hits if h.fact.id is not None]
 
 
+class _FixedClock:
+    """Clock pinned to a chosen epoch-ms. Recall recency is anchored to the conversation's *present*
+    (the latest ingested world-time), not wall-clock, so dataset facts from years ago are not decayed
+    straight into abstention by today's query time."""
+
+    __slots__ = ("_t",)
+
+    def __init__(self, t: int) -> None:
+        self._t = t
+
+    def now_ms(self) -> int:
+        return self._t
+
+
+class _AdvancingClock:
+    """Monotonic system clock for the write path, so each reconciled version gets a distinct
+    ``recorded_at`` (the bitemporal system axis stays strictly ordered)."""
+
+    __slots__ = ("_t", "_step")
+
+    def __init__(self, base: int = 1_000_000_000_000, step: int = 1000) -> None:
+        self._t = base
+        self._step = step
+
+    def now_ms(self) -> int:
+        return self._t
+
+    def advance(self) -> None:
+        self._t += self._step
+
+
+def _render_fact(fact: Fact) -> str:
+    """A natural one-line rendering of a reconciled fact for the answerer's context block."""
+    attr = fact.attribute.replace("_", " ")
+    value = fact.value if fact.value is not None else fact.value_num
+    return f"{fact.entity_id} {attr} {value}".strip()
+
+
 class PalimpsestProvider:
-    """The conflict-aware store as a provider (Phase 2)."""
+    """The conflict-aware store as a benchmark provider — the Phase-2 differentiator.
+
+    Two things separate it from ``naive-rag``: writes are *reconciled* (extract → ``conflict.ingest``),
+    so a knowledge-update **supersedes** its stale predecessor instead of leaving two contradictory
+    chunks in the index; and ``context`` **abstains** (an empty block) when recall falls below threshold
+    rather than handing the answerer a low-confidence guess to confabulate from.
+
+    Extraction is the one Ollama-gated seam: inject ``extractor`` (``text -> list[FactDraft]``).
+    Production wires ``palimpsest.extract.extract`` (local LLM); tests and any fully-offline run inject
+    a deterministic extractor. The NLI ``classifier`` is injected the same way (DeBERTa in production,
+    scripted offline), which keeps the provider runnable and testable with no weights present."""
 
     name = "palimpsest"
 
-    def __init__(self, store: object | None = None, embedder: object | None = None) -> None:
-        self._store = store
+    def __init__(
+        self,
+        *,
+        embedder: Embedder,
+        classifier: Classifier,
+        extractor: Callable[[str], list[FactDraft]],
+        dim: int | None = None,
+        policy: PolicyConfig | None = None,
+    ) -> None:
         self._embedder = embedder
+        self._classifier = classifier
+        self._extractor = extractor
+        self._policy = policy or PolicyConfig()
+        self._dim = dim or getattr(embedder, "dim", EMBED_DIM)
+        self._store: Store | None = None
+        self._sysclock = _AdvancingClock()
+        self._anchor = 0
+        self.reset()
 
     def reset(self) -> None:
-        raise NotImplementedError
+        if self._store is not None:
+            self._store.close()
+        self._store = Store(":memory:", dim=self._dim, vec_enabled=False)
+        self._sysclock = _AdvancingClock()
+        self._anchor = 0
 
     def ingest(self, text: str, *, occurred_at: int | None = None, source: str | None = None) -> None:
-        raise NotImplementedError
+        assert self._store is not None
+        drafts = self._extractor(text)
+        if not drafts:
+            return
+        for draft in drafts:
+            if occurred_at is not None and draft.occurred_at is None:
+                draft.occurred_at = occurred_at
+            if source is not None and draft.source is None:
+                draft.source = source
+        if occurred_at is not None:
+            self._anchor = max(self._anchor, occurred_at)
+        candidates = to_candidates(drafts, self._embedder)
+        conflict.ingest(
+            self._store, candidates, classifier=self._classifier, clock=self._sysclock, policy=self._policy
+        )
+        self._sysclock.advance()
 
     def context(self, query: str, *, as_of: int | None = None, k: int = 5) -> tuple[str, list[int]]:
-        raise NotImplementedError
+        assert self._store is not None
+        anchor = as_of if as_of is not None else (self._anchor or self._sysclock.now_ms())
+        result = recall(self._store, self._embedder, query, as_of=as_of, k=k, clock=_FixedClock(anchor))
+        if not result.is_known:
+            return "", []  # abstain rather than confabulate
+        lines: list[str] = []
+        ids: list[int] = []
+        for scored in result.scored:
+            lines.append(_render_fact(scored.fact))
+            if scored.fact.id is not None:
+                ids.append(scored.fact.id)
+        return "\n".join(lines), ids
 
 
 __all__ = ["NoMemoryProvider", "NaiveRagProvider", "FullContextProvider", "PalimpsestProvider"]

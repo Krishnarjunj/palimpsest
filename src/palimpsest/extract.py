@@ -71,14 +71,65 @@ def extract(text: str, *, client: object | None = None, model: str = "qwen3:8b")
     raise NotImplementedError
 
 
+#: Bare pronouns we refuse as entity ids — an unresolved coreference must not become a fact subject.
+_PRONOUNS: frozenset[str] = frozenset({"he", "she", "it", "they", "i", "you", "we", "him", "her", "them"})
+
+
+def _surface(entity_id: str, attribute: str, value: str | None) -> str:
+    return " ".join(part for part in (entity_id, attribute, value) if part)
+
+
 def normalize(triples: list[Triple]) -> list[FactDraft]:
-    """Apply the synonym map, drop off-vocab predicates and unresolved pronouns, carry polarity."""
-    raise NotImplementedError
+    """Apply the synonym map, drop off-vocab predicates and unresolved pronouns, carry polarity.
+
+    The schema guarantees JSON *shape*; this is the truthfulness gate. A predicate is lowercased and
+    spaces become underscores, then resolved through :data:`PREDICATE_SYNONYMS`; anything still outside
+    :data:`PREDICATE_VOCAB` is dropped, as is any triple whose subject is empty or a bare pronoun."""
+    drafts: list[FactDraft] = []
+    for triple in triples:
+        predicate = triple.predicate.strip().casefold().replace(" ", "_")
+        predicate = PREDICATE_SYNONYMS.get(predicate, predicate)
+        if predicate not in PREDICATE_VOCAB:
+            continue
+        subject = triple.subject.strip()
+        if not subject or subject.casefold() in _PRONOUNS:
+            continue
+        value = triple.object.strip() or None
+        drafts.append(
+            FactDraft(
+                entity_id=subject,
+                attribute=predicate,
+                value=value,
+                confidence=triple.confidence,
+                polarity=triple.polarity,
+                surface_form=_surface(subject, predicate, value),
+            )
+        )
+    return drafts
 
 
 def to_candidates(drafts: list[FactDraft], embedder: Embedder) -> list[CandidateFact]:
     """Embed each draft's surface form and map onto the entity_id/attribute/value contract."""
-    raise NotImplementedError
+    surfaces = [d.surface_form or _surface(d.entity_id, d.attribute, d.value) for d in drafts]
+    embeddings = embedder.embed_documents(surfaces) if surfaces else []
+    candidates: list[CandidateFact] = []
+    for draft, embedding in zip(drafts, embeddings, strict=True):
+        candidates.append(
+            CandidateFact(
+                entity_id=draft.entity_id,
+                attribute=draft.attribute,
+                embedding=embedding,
+                value=draft.value,
+                value_num=draft.value_num,
+                confidence=draft.confidence,
+                polarity=draft.polarity,
+                source=draft.source,
+                surface_form=draft.surface_form,
+                occurred_at=draft.occurred_at,
+                episode_id=draft.episode_id,
+            )
+        )
+    return candidates
 
 
 __all__ = [

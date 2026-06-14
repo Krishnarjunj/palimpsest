@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from .ports import CandidateFact, Embedder, FactDraft
 
@@ -66,21 +66,38 @@ class Extraction(BaseModel):
     facts: list[Triple] = Field(default_factory=list)
 
 
+# ``/no_think`` keeps reasoning models (qwen3) from emitting a long think-trace before the JSON — without
+# it, schema-constrained decoding can balloon to tens of thousands of tokens per call. ``num_predict``
+# is a hard backstop on the same failure mode.
 _EXTRACT_PROMPT = (
     "Extract the durable facts stated in the message as subject/predicate/object triples. Use a short "
     "snake_case predicate. Include only facts that are actually asserted — skip questions, opinions, and "
     "hypotheticals. If a fact is negated ('no longer', 'stopped'), set polarity to 'negate'.\n\n"
-    "Message: {text}"
+    "Message: {text} /no_think"
 )
+_EXTRACT_OPTIONS = {"temperature": 0, "seed": 42, "num_predict": 1024}
+
+
+def _parse_extraction(content: str | None) -> list[FactDraft]:
+    """Decode the model's JSON into drafts, tolerating an empty or malformed response (a reasoning model
+    can return ``''`` when it exhausts its budget) — a bad turn yields no facts, never a crash."""
+    text = (content or "").strip()
+    if not text:
+        return []
+    try:
+        return normalize(Extraction.model_validate_json(text).facts)
+    except ValidationError:
+        return []
 
 
 def extract(text: str, *, client: object | None = None, model: str = "qwen3:8b") -> list[FactDraft]:
     """Run schema-constrained extraction and normalize. Returns normalized :class:`FactDraft`s.
 
     ``client`` is any object exposing Ollama's ``chat`` (the real ``ollama`` module by default, lazily
-    imported; a fake in tests). The call is pinned to ``temperature=0, seed=42`` and constrained to
-    :meth:`Extraction.model_json_schema`, so the JSON *shape* is guaranteed by the model; :func:`normalize`
-    is the truthfulness gate that follows (off-vocab predicates and unresolved pronouns are dropped)."""
+    imported; a fake in tests). The call is pinned to ``temperature=0, seed=42``, capped at
+    ``num_predict`` tokens, and constrained to :meth:`Extraction.model_json_schema`, so the JSON *shape*
+    is guaranteed; :func:`normalize` is the truthfulness gate that follows (off-vocab predicates and
+    unresolved pronouns are dropped). An empty/invalid response degrades to no facts, not an exception."""
     if client is None:  # pragma: no cover - needs Ollama
         import ollama
 
@@ -89,10 +106,9 @@ def extract(text: str, *, client: object | None = None, model: str = "qwen3:8b")
         model=model,
         messages=[{"role": "user", "content": _EXTRACT_PROMPT.format(text=text)}],
         format=Extraction.model_json_schema(),
-        options={"temperature": 0, "seed": 42},
+        options=_EXTRACT_OPTIONS,
     )
-    content = response["message"]["content"]
-    return normalize(Extraction.model_validate_json(content).facts)
+    return _parse_extraction(response["message"]["content"])
 
 
 #: Bare pronouns we refuse as entity ids — an unresolved coreference must not become a fact subject.

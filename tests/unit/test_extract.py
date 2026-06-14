@@ -59,8 +59,9 @@ def test_extract_parses_schema_constrained_json_and_normalizes():
     drafts = extract("Maria works at Acme.", client=client)
     assert len(drafts) == 1 and drafts[0].attribute == "works_at" and drafts[0].value == "Acme"
     call = client.calls[0]
-    assert call["format"] == Extraction.model_json_schema()   # JSON shape is constrained by the model
-    assert call["options"] == {"temperature": 0, "seed": 42}  # deterministic decoding
+    assert call["format"] == Extraction.model_json_schema()  # JSON shape is constrained by the model
+    assert call["options"]["temperature"] == 0               # deterministic decoding
+    assert call["options"]["num_predict"] == 1024            # hard cap against a reasoning-model blowup
 
 
 def test_extract_runs_normalize_gate_on_model_output():
@@ -68,3 +69,11 @@ def test_extract_runs_normalize_gate_on_model_output():
 
     client = _FakeChatClient('{"facts": [{"subject": "Maria", "predicate": "enjoys_sailing", "object": "boats"}]}')
     assert extract("Maria enjoys sailing.", client=client) == []  # off-vocab predicate dropped
+
+
+def test_extract_tolerates_empty_or_invalid_model_output():
+    from palimpsest.extract import extract
+
+    # A reasoning model that exhausts its budget can return '' (or junk) — a bad turn must not crash.
+    assert extract("anything", client=_FakeChatClient("")) == []
+    assert extract("anything", client=_FakeChatClient("not json at all")) == []

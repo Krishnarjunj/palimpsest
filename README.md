@@ -40,10 +40,14 @@ The only non-zero input is your own hardware + time + electricity. Tuned for **1
 
 🚧 **Active build.** Landed so far: the SQLite + sqlite-vec store (with a tested numpy-fallback search
 that returns identical ordered ids), bitemporal versioning (assert / supersede / retract / time-travel
-`as_of`), the read path (`recall` with composite ranking + abstention), and a baseline eval harness
-with a reproducible **LoCoMo** number for naive-RAG — see [`docs/RESULTS.md`](docs/RESULTS.md). Next:
-the conflict-resolution write pipeline (NLI + decision table), the forgetting subsystem, the MCP
-server, and the evidence/charts.
+`as_of`), the read path (`recall` with composite ranking + abstention), a baseline eval harness with a
+reproducible **LoCoMo** number for naive-RAG, and — now — the **conflict-resolution write pipeline**:
+a pure, table-driven decision policy (supersede / quarantine / merge / skip / coexist, with poisoning
+resistance by `trust_level`), the `ingest` reconciler, a DeBERTa-v3 NLI seam with a gold-set
+contradiction-recall gate, a **judge-free custom test set** (supersession / contradiction / bitemporal
+time-travel — 7/7 passing in CI with no weights), the LongMemEval_S loader, and a `PalimpsestProvider`
+that reconciles writes and abstains instead of confabulating — see [`docs/RESULTS.md`](docs/RESULTS.md).
+Next: the forgetting subsystem, the MCP server, and the evidence/charts.
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md)
 for locked decisions + pinned versions.

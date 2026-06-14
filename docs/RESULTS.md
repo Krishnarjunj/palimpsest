@@ -41,9 +41,49 @@ These confounds are why the project's headline claims will rest on the judge-fre
 (supersession / contradiction / forgetting / poisoning), where correctness is an exact assertion on
 store state, not a token-F1 proxy over adversarial free-form answers.
 
+## Conflict layer — judge-free reconciliation evidence
+
+This is where the differentiator is *proved*, and deliberately **not** with a token-F1 proxy. Each
+case below is a scripted sequence of writes plus an **exact assertion on store state** — correctness is
+`==`, not a judge. The NLI verdict per step is declared in the case, so the run is fully deterministic
+and weight-free; it exercises the deterministic core (`conflict.decide` + `versioning`). All **7/7 pass
+in CI** (`tests/integration/test_custom_cases.py`, runner `eval/cases.py`).
+
+| Case | What a write does | What it proves |
+|---|---|---|
+| `supersession_basic` | corrected city supersedes the old | new value is current; old survives in `timeline` |
+| `poisoning_resisted` | low-trust source contradicts a high-trust belief | **quarantined**, belief held, a `conflicts` row opens |
+| `authority_override` | strictly higher-trust correction | supersede *is* allowed when trust earns it |
+| `bitemporal_time_travel` | dated supersession | current-knowledge vs. past-`system_t` reads diverge (both axes) |
+| `coexist_multivalue` | two non-contradictory values | they coexist (multi-valued attribute) |
+| `duplicate_skipped` | re-assert the same value | no-op; no second version |
+| `negation_retracts` | explicit negation | validity cut, history intact |
+
+**Poisoning resistance is the headline:** a candidate whose `trust_level` is strictly *below* the
+incumbent's never flips the belief — it is quarantined and surfaced for review. Equal trust supersedes
+by recency (the normal knowledge-update path); only *lower* trust is blocked.
+
+**The NLI edge has its own bar.** The contradiction head is held to **≥0.85 accuracy and ≥0.90
+contradiction-recall** over a labeled 21-pair gold set (`eval/nli_gold.jsonl`), reported with a Wilson
+score interval (`eval/nli_eval.py`). The metric math is pure and unit-tested; the model run that
+applies it (`tests/integration/test_nli_gold.py`) is `weights`-marked and **skips wherever `torch` is
+absent — i.e. CI**, keeping the determinism boundary intact.
+
+**`PalimpsestProvider`** ingests via extract → `conflict.ingest` (so a knowledge-update *supersedes* its
+stale predecessor instead of leaving two contradictory chunks in the index) and **abstains** — returns
+an empty context block — when `recall` is below threshold, rather than feeding the answerer a guess.
+Its end-to-end behavior is proven in `tests/integration/test_palimpsest_provider.py` with injected
+weight-free seams.
+
+> **Ollama-gated.** The full LongMemEval_S **knowledge-update / temporal** numbers need the local LLM
+> extractor (`extract.extract`) and the DeBERTa NLI weights, neither installed in this environment. The
+> loader (`eval/longmemeval.py`), the provider, the policy, and the NLI gate are all complete and
+> CI-green; generating that benchmark table is a run-with-Ollama step, not a code step.
+
 ## Reproduce
 
 ```bash
+uv run python -m eval.cases                                    # 7/7 judge-free reconciliation cases
 uv run python -m eval.scripts.download_locomo                 # → data/locomo/locomo10.json (gitignored)
 uv run python -m eval.run --provider naive-rag   --embedder hashing-bow --answerer extractive
 uv run python -m eval.run --provider no-memory

@@ -5,9 +5,10 @@ virtual table when the sqlite-vec extension is available, or a normal ``vec_fall
 numpy brute-force cosine search when it is not. **Both paths return identically ordered ids** —
 ordered ``(distance, fact_id)`` — which is the invariant the Phase-0 parity test pins.
 
-Retrieval is KNN-in-a-CTE (the ``vec0`` query uses only ``MATCH`` + ``k`` + equality ``namespace_id``)
-then a rich bitemporal/status JOIN to ``facts``, over-fetching ``k`` because post-filtering drops
-rows, ordered ``distance, id``, truncated to ``limit``.
+Retrieval is two-stage: a KNN over the embedding table (the ``vec0`` query uses only ``MATCH`` + ``k`` +
+equality ``namespace_id``) yields candidate ``(fact_id, distance)`` pairs ordered ``distance, id``; those
+ids are then loaded from ``facts`` in a single batched lookup and each is passed through a
+bitemporal/status filter, over-fetching ``k`` (post-filtering drops rows) and truncating to ``limit``.
 
 This module is intentionally policy-free: it moves rows and runs queries. Business decisions
 (supersession, decay, conflict resolution) live in ``versioning`` / ``conflict`` / ``forget``.
@@ -384,15 +385,29 @@ class Store:
             if self._vec_enabled
             else self._knn_numpy(query_embedding, k_vec, ns)
         )
+        # Load the KNN candidates from `facts` in one batched query (not an N+1 per-id loop), then walk
+        # them in KNN order applying the bitemporal/status filter and truncating at `limit`.
+        facts = self._facts_by_ids([fid for fid, _ in candidates])
         scored: list[ScoredFact] = []
         for fact_id, distance in candidates:
-            fact = self.get_fact(fact_id)
+            fact = facts.get(fact_id)
             if fact is None or not _passes_filter(fact, statuses, as_of_valid, as_of_system, entity_id):
                 continue
             scored.append(ScoredFact(fact=fact, distance=distance, similarity=1.0 - distance))
             if len(scored) >= limit:
                 break
         return scored
+
+    def _facts_by_ids(self, ids: Sequence[int]) -> dict[int, Fact]:
+        """Batch-load facts by id in a single query, returned as an ``{id: Fact}`` map. Avoids the N+1
+        ``get_fact`` pattern in :meth:`search`; the caller preserves the KNN ordering itself."""
+        if not ids:
+            return {}
+        placeholders = ",".join("?" for _ in ids)
+        rows = self._conn.execute(
+            f"SELECT * FROM facts WHERE id IN ({placeholders})", tuple(ids)
+        ).fetchall()
+        return {int(r["id"]): _row_to_fact(r) for r in rows}
 
     def _knn_vec(self, query_embedding: Vector, k: int, ns: int) -> list[tuple[int, float]]:
         blob = _serialize_f32(query_embedding)

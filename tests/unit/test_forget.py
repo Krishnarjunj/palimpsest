@@ -18,6 +18,16 @@ def _clk(t):
     return FixedClock(t)
 
 
+def test_purge_missing_fact_raises(store, clock):
+    # The audit log is a selling point ("the reasoning record outlives the fact"); it must never record
+    # a purge that did not happen. Purging a non-existent fact raises (like archive/restore) — no row.
+    import pytest
+
+    with pytest.raises(ValueError):
+        forget.purge(store, 9999, clock=clock, reason="no such fact")
+    assert store.audit_for_fact(9999) == []
+
+
 def _assert(store, embedder, clock, value, *, attribute="lives_in", entity="u", confidence=None):
     emb = embedder.embed_documents([f"{entity} {attribute} {value}"])[0]
     return V.assert_fact(

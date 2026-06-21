@@ -113,8 +113,12 @@ def restore(store: Store, fact_id: int, *, clock: Clock, reason: str = "manual r
 
 def purge(store: Store, fact_id: int, *, clock: Clock, reason: str) -> None:
     """Hard delete (irreversible). Caller must have opted in via ``DecayPolicy.allow_hard_purge``. The
-    PURGE audit row is written first and survives the fact it describes."""
+    PURGE audit row is written first and survives the fact it describes. Raises ``ValueError`` if the
+    fact does not exist — so the immutable audit log never records a purge that did not happen
+    (consistent with :func:`archive` / :func:`restore`)."""
     now = clock.now_ms()
+    if store.get_fact(fact_id) is None:
+        raise ValueError(f"no such fact id={fact_id}")
     with store.tx():
         store.add_audit(AuditEntry(action=AuditAction.PURGE, reason=reason, at=now, fact_id=fact_id))
         store.delete_fact(fact_id)

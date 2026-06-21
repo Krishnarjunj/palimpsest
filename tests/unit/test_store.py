@@ -61,6 +61,34 @@ def test_vec0_and_numpy_search_return_identical_order():
     sf.close()
 
 
+def test_vec0_and_numpy_parity_at_k_boundary_with_tie():
+    # The "identically ordered ids" invariant must also hold when limit < number_of_facts AND a
+    # distance tie straddles the cutoff. Both backends break ties on fact_id, so the truncated result
+    # must match exactly — this exercises the over-fetch boundary the limit==n parity test doesn't.
+    if not vec0_available():
+        pytest.skip("sqlite-vec extension not available in this environment")
+    vecs = {
+        "a": [1.0, 0.0, 0.0, 0.0],   # cosine dist 0.0
+        "b": [0.6, 0.8, 0.0, 0.0],   # cosine dist 0.4
+        "c": [0.6, 0.0, 0.8, 0.0],   # cosine dist 0.4  (ties with b — broken by id)
+        "d": [0.0, 1.0, 0.0, 0.0],   # cosine dist 1.0
+        "e": [0.0, 0.0, 1.0, 0.0],   # cosine dist 1.0  (ties with d — straddles the limit=4 cutoff)
+    }
+    query = [1.0, 0.0, 0.0, 0.0]
+    sv = Store(":memory:", dim=4, vec_enabled=True)
+    sf = Store(":memory:", dim=4, vec_enabled=False)
+    for key in sorted(vecs):  # a..e get ids 1..5 in both stores
+        sv.add_fact(_fact(f"e:{key}", "attr", key), embedding=vecs[key])
+        sf.add_fact(_fact(f"e:{key}", "attr", key), embedding=vecs[key])
+    for limit in (3, 4):
+        rv = [s.fact.id for s in sv.search(query, limit=limit)]
+        rf = [s.fact.id for s in sf.search(query, limit=limit)]
+        assert rv == rf, f"backend disagreement at limit={limit}: {rv} != {rf}"
+        assert len(rv) == limit
+    sv.close()
+    sf.close()
+
+
 def test_embed_store_retrieve_one_fact(store, embedder):
     text = "alice lives in Paris"
     fid = store.add_fact(_fact("user:alice", "city", "Paris"), embedding=embedder.embed_query(text))

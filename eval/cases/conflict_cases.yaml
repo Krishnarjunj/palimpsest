@@ -102,3 +102,18 @@
     as_of:
       - {entity: u, attribute: lives_in, valid_t: 1500, values: [Paris]}
       - {entity: u, attribute: lives_in, valid_t: 2500, values: []}
+
+- name: negation_targets_value
+  description: >
+    A valued negation on a multi-valued slot retracts only the matching value; the coexisting value is
+    untouched. "No longer has a dog" must not retire the cat. Validity is cut on the dog only, so before
+    the negation both pets read; after it, only the cat.
+  steps:
+    - {entity: u, attribute: has_pet, value: dog, valid_from: 1000, nli: neutral}
+    - {entity: u, attribute: has_pet, value: cat, valid_from: 2000, nli: neutral}
+    - {entity: u, attribute: has_pet, value: dog, polarity: negate, valid_from: 3000}
+  expect:
+    actions: [assert, assert, retract]
+    as_of:
+      - {entity: u, attribute: has_pet, valid_t: 2500, values: [cat, dog]}
+      - {entity: u, attribute: has_pet, valid_t: 3500, values: [cat]}

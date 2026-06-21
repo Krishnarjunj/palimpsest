@@ -37,6 +37,7 @@ from .ports import (
     FactDraft,
     SystemClock,
 )
+from .recall import RecallConfig
 from .recall import recall as _recall
 from .store import Store
 
@@ -92,6 +93,7 @@ class MemoryService:
         clock: Clock | None = None,
         policy: PolicyConfig | None = None,
         decay_policy: DecayPolicy | None = None,
+        recall_config: RecallConfig | None = None,
     ) -> None:
         self._store = store
         self._embedder = embedder
@@ -100,6 +102,7 @@ class MemoryService:
         self._clock = clock or SystemClock()
         self._policy = policy or PolicyConfig()
         self._decay_policy = decay_policy or DecayPolicy()
+        self._recall_config = recall_config or RecallConfig()
 
     # -- 1. remember -------------------------------------------------------------------------------
 
@@ -135,7 +138,10 @@ class MemoryService:
     def recall(self, query: str, *, as_of: str | int | None = None, k: int = 5) -> dict:
         """The current belief(s) for ``query``; ``status == "unknown"`` (no facts) when nothing clears
         the abstention threshold. ``as_of`` is an ISO-8601 world-time for a bitemporal read."""
-        result = _recall(self._store, self._embedder, query, as_of=_to_ms(as_of), k=k, clock=self._clock)
+        result = _recall(
+            self._store, self._embedder, query, as_of=_to_ms(as_of), k=k, clock=self._clock,
+            config=self._recall_config,
+        )
         facts = [self._scored_view(s) for s in result.scored] if result.is_known else []
         return {"status": result.status, "query": query, "answer": facts[0]["value"] if facts else None, "facts": facts}
 

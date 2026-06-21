@@ -78,7 +78,7 @@ def recall(
     query: str,
     *,
     as_of: int | None = None,
-    k: int = 5,
+    k: int | None = None,
     clock: Clock,
     config: RecallConfig = _DEFAULT_RECALL_CONFIG,
 ) -> RecallResult:
@@ -86,8 +86,10 @@ def recall(
     (optionally as-of a world time), rank by :func:`composite_score`, abstain below the threshold, and
     bump access counters on what is returned.
 
-    For ``as_of`` queries, recency is anchored to ``as_of`` rather than wall-clock.
+    ``k`` defaults to ``config.k`` (a single source of truth); pass ``k`` explicitly to override the
+    config for one call. For ``as_of`` queries, recency is anchored to ``as_of`` rather than wall-clock.
     """
+    k = config.k if k is None else k
     q_emb = embedder.embed_query(query)
     anchor = clock.now_ms() if as_of is None else as_of
     pool = max(k * config.overfetch, k)
@@ -112,7 +114,7 @@ def recall(
             store.bump_access(sc.fact.id, now)
 
     best = top[0].composite if top else 0.0
-    status = "ok" if best is not None and best >= config.abstain_threshold else "unknown"
+    status = "ok" if best >= config.abstain_threshold else "unknown"
     return RecallResult(status=status, query=query, scored=top)
 
 

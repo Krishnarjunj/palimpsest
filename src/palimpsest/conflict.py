@@ -170,12 +170,20 @@ def decide(
     """Pure reconciliation policy. Given a candidate and its incumbents with NLI results, return the
     single :class:`Decision`. Low-margin contradiction/entailment is downgraded to UNCERTAIN before
     the table is consulted; multi-incumbent conflicts resolve by :data:`ACTION_PRIORITY`."""
-    # Negation is a structural intent ("no longer X"), independent of NLI: retract the same-slot
-    # incumbent if there is one, otherwise there is nothing to retract.
+    # Negation is a structural intent ("no longer X"), independent of NLI. A *valued* negation
+    # ("no longer has a dog") retracts the same-slot incumbent whose value matches; a *bare* negation
+    # ("no longer has pets") retracts the oldest belief in the slot. A multi-valued slot keeps its
+    # other values — clearing every value of a slot in one negation is intentionally out of scope.
     if candidate.polarity == "negate":
         same_slot = [(f, r) for f, r in classified if _is_same_slot(candidate, f)]
         if same_slot:
-            inc = _primary(same_slot)
+            inc = None
+            if candidate.value is not None:
+                inc = next(
+                    (f for f, _ in sorted(same_slot, key=lambda p: p[0].id or 0) if _same_value(candidate, f)),
+                    None,
+                )
+            inc = inc or _primary(same_slot)
             return Decision(
                 AuditAction.RETRACT, "negation",
                 f"retract {inc.entity_id}.{inc.attribute}={inc.value}", inc.id, None,

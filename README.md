@@ -6,6 +6,10 @@
 
 ---
 
+> 📄 **New here? Open [`index.html`](index.html) in a browser** — an illustrated, plain-language tour of
+> the whole project (what it is, the problem, the four ideas, the architecture, the evidence, and what's
+> next). Everything below is the technical companion to it.
+
 ## The gap this fills
 
 Almost every agent-memory framework (Mem0, Zep, …) is strong on the **read path** — retrieve relevant chunks — and weak on the **write/update path**: decide what to store, reconcile it against what's already known, and retire what's stale. That write-path gap is the source of **memory hallucination** — an agent confidently serving a fact that has already been superseded.

@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palimpsest — a memory layer for AI agents that knows when it's wrong</title>
+<meta name="description" content="Palimpsest is a conflict-aware, bitemporal memory layer for AI agents. It reconciles facts instead of just appending them: it versions over two time axes, detects contradictions, resists poisoning, and forgets on purpose — on a 100% free, local stack, exposed over MCP.">
+<style>
+  :root{
+    --bg:#f7f2e8; --surface:#fffdf8; --surface2:#fbf6ec;
+    --ink:#231d16; --muted:#6d6453; --faint:#9a9079;
+    --accent:#8a2f24; --accent-soft:#b9543f; --teal:#136b6b;
+    --good:#2f7d4f; --bad:#b23b3b; --amber:#9a6a16;
+    --line:#e6dcc6; --line-strong:#d8ccb0;
+    --code-bg:#262019; --code-ink:#f1e9d8; --code-faint:#b9ad95;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --mono:"SF Mono","JetBrains Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --shadow:0 1px 2px rgba(40,30,15,.05),0 6px 22px rgba(40,30,15,.06);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#17130e; --surface:#1f1a13; --surface2:#241e16;
+      --ink:#efe7d6; --muted:#b3a991; --faint:#857b65;
+      --accent:#e07a5f; --accent-soft:#e8997f; --teal:#5bb8b0;
+      --good:#6fc28a; --bad:#e07a6a; --amber:#d6a64a;
+      --line:#33291d; --line-strong:#473a28;
+      --code-bg:#100d09; --code-ink:#ece3d1; --code-faint:#9a8e75;
+      --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 28px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+    line-height:1.72;font-size:17px;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  #progress{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--accent),var(--accent-soft));z-index:100;transition:width .12s ease-out}
+  .wrap{display:grid;grid-template-columns:248px minmax(0,1fr);gap:0;max-width:1240px;margin:0 auto}
+  nav.toc{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:34px 20px 40px 28px;border-right:1px solid var(--line)}
+  nav.toc .brand{font-family:var(--serif);font-size:1.5rem;font-weight:600;letter-spacing:.2px;color:var(--ink);margin:0 0 2px}
+  nav.toc .brand .dot{color:var(--accent)}
+  nav.toc .tag{font-size:.74rem;color:var(--faint);text-transform:uppercase;letter-spacing:.13em;margin-bottom:22px}
+  nav.toc a{display:block;color:var(--muted);text-decoration:none;font-size:.875rem;padding:5px 10px;border-radius:7px;border-left:2px solid transparent;margin:1px 0;transition:.15s}
+  nav.toc a:hover{color:var(--ink);background:var(--surface2)}
+  nav.toc a.active{color:var(--accent);border-left-color:var(--accent);background:var(--surface2);font-weight:600}
+  nav.toc a .n{color:var(--faint);font-variant-numeric:tabular-nums;margin-right:7px;font-size:.8em}
+  main{padding:0 clamp(20px,4vw,68px) 120px;min-width:0}
+  section{padding-top:42px;margin-top:30px;border-top:1px solid var(--line)}
+  section:first-of-type{border-top:none;margin-top:0}
+  h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.18;letter-spacing:.1px}
+  h2{font-size:1.85rem;margin:.2em 0 .15em}
+  h3{font-size:1.24rem;margin:1.9em 0 .35em}
+  .kicker{font-size:.76rem;text-transform:uppercase;letter-spacing:.16em;color:var(--accent);font-weight:700;margin-bottom:.5em}
+  p{margin:.7em 0}
+  a{color:var(--accent);text-decoration-color:var(--line-strong);text-underline-offset:3px}
+  strong{color:var(--ink)}
+  code{font-family:var(--mono);font-size:.86em;background:var(--surface2);border:1px solid var(--line);padding:.08em .38em;border-radius:5px;color:var(--accent)}
+  pre{background:var(--code-bg);color:var(--code-ink);padding:18px 20px;border-radius:12px;overflow-x:auto;font-family:var(--mono);font-size:.82rem;line-height:1.6;box-shadow:var(--shadow)}
+  pre code{background:none;border:none;color:inherit;padding:0;font-size:1em}
+  pre .c{color:var(--code-faint)}
+  main{padding:0 clamp(20px,4vw,68px) 120px;min-width:0}
+  header.hero{padding:64px clamp(20px,4vw,68px) 8px}
+  header.hero .word{font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);font-weight:700}
+  header.hero h1{font-size:clamp(2.6rem,6vw,4.1rem);margin:.18em 0 .1em;letter-spacing:-.5px}
+  header.hero .lede{font-size:clamp(1.15rem,2.2vw,1.42rem);color:var(--ink);max-width:30em;line-height:1.5;font-family:var(--serif)}
+  header.hero .sub{font-size:1.04rem;color:var(--muted);max-width:40em;margin-top:1em}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:26px 0 8px}
+  .chip{font-size:.8rem;background:var(--surface);border:1px solid var(--line-strong);border-radius:100px;padding:6px 13px;color:var(--muted);box-shadow:var(--shadow)}
+  .chip b{color:var(--accent);font-weight:700}
+  .box{border:1px solid var(--line-strong);border-radius:12px;padding:16px 18px;margin:18px 0;background:var(--surface);box-shadow:var(--shadow)}
+  .box .lab{font-size:.72rem;text-transform:uppercase;letter-spacing:.13em;font-weight:700;margin-bottom:.35em;display:flex;align-items:center;gap:7px}
+  .box.simple{background:linear-gradient(180deg,var(--surface2),var(--surface));border-left:4px solid var(--teal)}
+  .box.simple .lab{color:var(--teal)}
+  .box.why{border-left:4px solid var(--accent)}
+  .box.why .lab{color:var(--accent)}
+  .box.honest{border-left:4px solid var(--amber);background:var(--surface2)}
+  .box.honest .lab{color:var(--amber)}
+  .box p:first-of-type{margin-top:0}.box p:last-child{margin-bottom:0}
+  .tw{overflow-x:auto;margin:18px 0;border-radius:12px;border:1px solid var(--line);box-shadow:var(--shadow)}
+  table{border-collapse:collapse;width:100%;font-size:.88rem;background:var(--surface)}
+  th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+  thead th{background:var(--surface2);font-size:.74rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  tbody tr:last-child td{border-bottom:none}
+  td .yes,td .ok{color:var(--good);font-weight:700}
+  td .no,td .x{color:var(--bad);font-weight:700}
+  td .mid{color:var(--amber);font-weight:700}
+  td .na{color:var(--faint)}
+  tr.me td{background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+  tr.me td:first-child{font-weight:700;color:var(--accent)}
+  .flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:0;margin:20px 0;font-size:.84rem}
+  .flow .step{flex:1;min-width:120px;background:var(--surface);border:1px solid var(--line-strong);padding:12px 14px;position:relative;border-radius:10px;margin:6px 14px 6px 0;box-shadow:var(--shadow)}
+  .flow .step .t{font-weight:700;font-size:.78rem;color:var(--accent);margin-bottom:3px;letter-spacing:.02em}
+  .flow .step .d{color:var(--muted);font-size:.82rem}
+  .flow .step::after{content:"→";position:absolute;right:-15px;top:50%;transform:translateY(-50%);color:var(--faint);font-size:1.1rem}
+  .flow .step:last-child{margin-right:0}.flow .step:last-child::after{content:""}
+  .twoaxis{display:grid;grid-template-columns:auto 1fr;gap:0;margin:18px 0;border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow);font-size:.84rem}
+  .twoaxis .axlab{background:var(--surface2);padding:12px;font-weight:700;color:var(--teal);border-right:1px solid var(--line);display:flex;align-items:center}
+  .twoaxis .axval{padding:12px;background:var(--surface);border-bottom:1px solid var(--line)}
+  .twoaxis .axlab.b{border-bottom:1px solid var(--line)}
+  .bars{margin:16px 0;font-size:.86rem}
+  .bar{display:grid;grid-template-columns:130px 1fr 56px;align-items:center;gap:10px;margin:7px 0}
+  .bar .bn{color:var(--muted);font-family:var(--mono);font-size:.78rem}
+  .bar .bt{height:22px;border-radius:5px;background:linear-gradient(90deg,var(--accent),var(--accent-soft))}
+  .bar .bt.full{background:linear-gradient(90deg,var(--teal),#1f9090)}
+  .bar .bv{font-variant-numeric:tabular-nums;font-weight:700;text-align:right}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+  .foot{margin-top:60px;padding:30px clamp(20px,4vw,68px);border-top:1px solid var(--line);color:var(--muted);font-size:.86rem}
+  .foot a{color:var(--accent)}
+  .pill{display:inline-block;font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:100px;text-transform:uppercase;letter-spacing:.06em}
+  .pill.done{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+  .pill.partial{background:color-mix(in srgb,var(--amber) 20%,transparent);color:var(--amber)}
+  .pill.todo{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+  ul.clean{padding-left:1.15em}ul.clean li{margin:.3em 0}
+  .lead-num{font-family:var(--serif);color:var(--accent);font-weight:700}
+  @media(max-width:920px){
+    .wrap{grid-template-columns:1fr}
+    nav.toc{position:static;height:auto;border-right:none;border-bottom:1px solid var(--line);padding:20px}
+    nav.toc a{display:inline-block;border-left:none;border-bottom:2px solid transparent}
+    nav.toc a.active{border-left:none;border-bottom-color:var(--accent)}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<header class="hero">
+  <div class="word">Palimpsest</div>
+  <h1>A memory for AI&nbsp;agents that&nbsp;knows when it's&nbsp;wrong.</h1>
+  <p class="lede">Most AI memory is good at remembering and finding things. It is bad at <em>changing its mind.</em> Palimpsest is built around the moment a remembered fact stops being true.</p>
+  <p class="sub">When the world changes, it spots the contradiction, replaces the old fact <strong>without erasing its history</strong>, refuses to be fooled by untrusted sources, and can forget on purpose — all reversible, all auditable. It runs entirely on your own computer, for free, and plugs into any agent over a standard protocol.</p>
+  <div class="chips">
+    <span class="chip"><b>100%</b> free &amp; local</span>
+    <span class="chip"><b>MCP</b>-native (6 tools)</span>
+    <span class="chip"><b>214</b> tests · ruff-clean</span>
+    <span class="chip">live demo: naive <b>0/3</b> vs Palimpsest <b>4/4</b></span>
+    <span class="chip">one <b>SQLite</b> file, no server</span>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="toc" id="toc">
+    <div class="brand">Palimpsest<span class="dot">.</span></div>
+    <div class="tag">conflict-aware agent memory</div>
+    <a href="#what"><span class="n">00</span>What it is</a>
+    <a href="#problem"><span class="n">01</span>The problem it solves</a>
+    <a href="#ideas"><span class="n">02</span>The four ideas</a>
+    <a href="#demo"><span class="n">03</span>See it work</a>
+    <a href="#approach"><span class="n">04</span>How it works</a>
+    <a href="#architecture"><span class="n">05</span>Architecture</a>
+    <a href="#evidence"><span class="n">06</span>The evidence</a>
+    <a href="#landscape"><span class="n">07</span>Where it fits</a>
+    <a href="#status"><span class="n">08</span>Honest status</a>
+    <a href="#next"><span class="n">09</span>Next steps</a>
+    <a href="#try"><span class="n">10</span>Try it yourself</a>
+  </nav>
+
+  <main>
+
+  <section id="what">
+    <div class="kicker">What it is</div>
+    <h2>A note on the name</h2>
+    <p>A <strong>palimpsest</strong> is an old manuscript that was scraped clean and written over — but the original text is still faintly visible underneath. That is exactly what this system does to a fact when the world changes: <strong>cross out the old, write the new, but keep the trace.</strong></p>
+    <p>In one sentence: <strong>Palimpsest is a conflict-aware, bitemporal memory layer for AI agents.</strong> Every time it learns something, it doesn't just bolt the new fact onto a pile — it <em>reconciles</em> it against what it already believes. That single design choice is the whole project.</p>
+    <div class="box simple">
+      <div class="lab">◆ In plain words</div>
+      <p>Think of it as the difference between a <strong>diary</strong> and a <strong>contact card</strong>. A diary just keeps adding entries; if your friend moves house, the old address is still sitting there, just as loud as the new one. A contact card gets <em>updated</em> — the new address replaces the old, but a good one also keeps a little history of where they used to live. Palimpsest is the smart contact card for an AI's memory.</p>
+    </div>
+  </section>
+
+  <section id="problem">
+    <div class="kicker">01 · The problem</div>
+    <h2>AI agents are starting to remember. That's exactly when they get confidently wrong.</h2>
+    <p>New AI assistants don't just answer one question and forget you. They <strong>remember across conversations</strong> — your name, your projects, your preferences. This is great until a remembered fact <em>changes.</em></p>
+    <p>Picture this. In March you tell your assistant, <em>"I live in Paris."</em> In June you mention, <em>"I just moved to London."</em> A normal memory system now stores <strong>both</strong> sentences. Next month you ask, <em>"What's the weather like where I live?"</em> — and it confidently checks Paris. It isn't lying; it just never decided that the new fact <em>replaces</em> the old one. This is called a <strong>memory hallucination</strong>: being confidently wrong because of stale memory.</p>
+
+    <h3>The gap: a great reader, a careless writer</h3>
+    <p>Almost every agent-memory tool today (Mem0, Zep, Letta, and others) is strong on the <strong>read path</strong> — given a question, find the most relevant past snippets. That problem is well-studied. They are weak on the <strong>write path</strong> — when a new fact arrives, decide what to keep, what it replaces, what to throw away, and whether to trust it at all.</p>
+    <div class="box why">
+      <div class="lab">▲ Why this matters</div>
+      <p>A memory you can't update is barely a memory. As agents run for weeks and months — booking, buying, remembering medical or financial details — serving a <em>stale</em> fact is not a cosmetic bug. It is the difference between "your doctor is Dr. Smith" (true last year) and the doctor you actually see now. The write path is where trust lives, and it is the part the field under-builds.</p>
+    </div>
+
+    <h3>Three ways memory goes wrong</h3>
+    <div class="grid2">
+      <div class="box"><div class="lab" style="color:var(--accent)">① Stale facts</div><p>The world changed, but the old fact is still in the index, competing with the new one — and sometimes winning.</p></div>
+      <div class="box"><div class="lab" style="color:var(--accent)">② Poisoning</div><p>A new fact comes from an <em>untrusted</em> source (a random web page, a malicious tool) and silently overwrites something you actually knew.</p></div>
+      <div class="box"><div class="lab" style="color:var(--accent)">③ Overconfidence</div><p>Asked something it never learned, the memory hands back its <em>nearest</em> stored snippet anyway, and the agent makes something up.</p></div>
+    </div>
+    <p>Palimpsest is designed around these three failures. The next section is the four ideas that fix them.</p>
+  </section>
+
+  <section id="ideas">
+    <div class="kicker">02 · The approach</div>
+    <h2>Four ideas, one principle: <em>reconcile, don't append.</em></h2>
+    <p>Everything below follows from refusing to treat a write as "just add it to the pile." Each idea is explained in plain words first, then with what actually happens under the hood, then why it earns its place.</p>
+
+    <h3><span class="lead-num">1.</span> Two kinds of time (bitemporal versioning)</h3>
+    <div class="box simple"><div class="lab">◆ In plain words</div><p>Every fact remembers <strong>two</strong> different times: <em>when it was true in the real world</em>, and <em>when the system found out about it</em>. Keeping these separate lets you ask two very different questions — "Where did they live last March?" and "What did we <em>believe</em> last March?" — and get correct, different answers to each.</p></div>
+    <div class="twoaxis">
+      <div class="axlab b">Valid time</div><div class="axval"><strong>When the fact was true in the world.</strong> "Lived in Paris from Jan 2024 to June 2026." Set by reality.</div>
+      <div class="axlab">System time</div><div class="axval"><strong>When the system knew it.</strong> "We recorded 'Paris' on March 3; we learned about the move on June 22." Set by the database.</div>
+    </div>
+    <p>Because both axes are kept, a correction never destroys the past. When "London" arrives, the system <strong>closes the system-time</strong> on the Paris belief and adds London — it does <em>not</em> rewrite history. You can time-travel: ask the store what it believed at any past moment (an <code>as_of</code> query), which is gold for auditing and debugging an agent's decisions.</p>
+    <div class="box why"><div class="lab">▲ Why it matters</div><p>"Bitemporal" is a battle-tested idea from financial and legal databases (and SQL:2011 temporal tables) — exactly the places where "what did we know, and when did we know it?" is a question with consequences. Bringing it to <em>agent memory</em> is the differentiator.</p></div>
+
+    <h3><span class="lead-num">2.</span> Spot the contradiction, then decide on purpose</h3>
+    <div class="box simple"><div class="lab">◆ In plain words</div><p>When a new fact clashes with an old one, a small language model first checks whether they <em>actually</em> contradict (not just look different). Then a fixed, readable <strong>rulebook</strong> — not a black-box LLM whim — decides what to do: replace the old one, hold the new one back and flag it, merge them, skip a duplicate, or let both coexist. <strong>It never silently overwrites.</strong></p></div>
+    <p>The contradiction check is a dedicated <strong>natural-language-inference (NLI)</strong> model that labels a pair of facts as <em>entails / neutral / contradicts</em>. The decision that follows is a <strong>pure function</strong> — same inputs always give the same action — which is why it can be tested exactly (more on that in <a href="#evidence">the evidence</a>).</p>
+    <div class="box why"><div class="lab">▲ Why it matters</div><p>Splitting "is this a contradiction?" (a fuzzy AI judgment) from "what should we do about it?" (a crisp rule) is what makes the system both smart <em>and</em> trustworthy. The fuzzy part is measured; the consequential part is provable.</p></div>
+
+    <h3><span class="lead-num">3.</span> Forget on purpose — reversibly</h3>
+    <div class="box simple"><div class="lab">◆ In plain words</div><p>A memory that never forgets becomes a junk drawer. Palimpsest can let old, unused facts fade out — but <strong>reversibly</strong>, and with a record of why. You can also hard-delete a person's data on request ("right to be forgotten"), and even then the <em>log of what was deleted and why</em> survives. The raw original conversation is <strong>never</strong> destroyed.</p></div>
+    <p>Forgetting has gears: <strong>archive</strong> is a soft, reversible hide (the fact leaves search but stays in history); <strong>restore</strong> brings it back; <strong>purge / redact</strong> are the only true deletes and are strictly opt-in. A scheduled decay pass runs in <em>dry-run</em> mode by default — it tells you what it <em>would</em> remove before touching anything.</p>
+    <div class="box why"><div class="lab">▲ Why it matters</div><p>"First-class forgetting" doubles as a privacy / GDPR surface, and the always-on audit trail means deletion is accountable rather than silent. Most memory frameworks treat deletion as an afterthought; here it is a designed-in, reversible operation.</p></div>
+
+    <h3><span class="lead-num">4.</span> Don't get poisoned (trust)</h3>
+    <div class="box simple"><div class="lab">◆ In plain words</div><p>Every fact carries a <strong>trust level</strong> for where it came from. A <em>low-trust</em> source (a random web page, an untrusted tool) is <strong>not allowed</strong> to overwrite a high-trust fact. Instead the suspicious write is <strong>quarantined</strong> and a review item is opened — the trusted belief holds.</p></div>
+    <div class="box why"><div class="lab">▲ Why it matters</div><p>This is not hypothetical. 2025–2026 security research on <em>memory-injection attacks</em> (e.g. "MINJA") showed attackers can poison an agent's memory through ordinary interaction with very high success rates. The recommended defense is precisely provenance + trust gating — which is built into Palimpsest's write path, not bolted on.</p></div>
+  </section>
+
+  <section id="demo">
+    <div class="kicker">03 · See it work</div>
+    <h2>One command, under a second, no setup.</h2>
+    <p>The fastest way to understand the project is to run the bundled demo. It feeds the <strong>exact same stream of events</strong> to a <em>naive append-only memory</em> (the standard "embed everything, retrieve the closest" approach) and to <em>Palimpsest</em>, then prints a scorecard. No model downloads, no GPU, fully deterministic.</p>
+    <pre><code><span class="c"># from the repo root</span>
+python -m eval.demo</code></pre>
+    <div class="tw"><table>
+      <thead><tr><th>The moment</th><th>Naive append-only memory</th><th>Palimpsest</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Knowledge update</strong><br><span style="color:var(--muted)">user moves Paris → London</span></td><td>serves <em>both</em> cities — the agent may pick the stale one <span class="x">✗</span></td><td>supersedes the stale fact; still time-travels to "what we knew before the move" <span class="ok">✓</span></td></tr>
+        <tr><td><strong>Poisoning</strong><br><span style="color:var(--muted)">low-trust source rewrites a trusted email</span></td><td>newest write wins — the agent serves the attacker's address <span class="x">✗</span></td><td>quarantines it; the trusted email holds; opens a conflict for review <span class="ok">✓</span></td></tr>
+        <tr><td><strong>Abstention</strong><br><span style="color:var(--muted)">asked something never learned</span></td><td>confabulates its nearest stored chunk <span class="x">✗</span></td><td>answers <code>unknown</code> instead of guessing <span class="ok">✓</span></td></tr>
+        <tr><td><strong>Forgetting</strong><br><span style="color:var(--muted)">retire a fact, then undo</span></td><td><span class="na">—</span></td><td>hides it from search but keeps it in history; fully reversible <span class="ok">✓</span></td></tr>
+        <tr style="font-weight:700"><td>Scorecard</td><td><span class="x">0 / 3 safe</span></td><td><span class="ok">4 / 4 safe</span></td></tr>
+      </tbody>
+    </table></div>
+    <div class="box honest"><div class="lab">⚖ Honest note</div><p>The naive memory isn't a strawman — it is the <em>standard</em> RAG memory most tools ship. The point is simply that <strong>retrieval alone has no opinion about which of two contradictory facts is true now.</strong> That's the gap, shown in four lines. The demo also doubles as a regression test, so these guarantees can't quietly break.</p></div>
+  </section>
+
+  <section id="approach">
+    <div class="kicker">04 · How it works</div>
+    <h2>A trustworthy core, with the AI parts plugged in at the edges.</h2>
+    <p>The single most important engineering decision in Palimpsest is a clean split:</p>
+    <div class="grid2">
+      <div class="box"><div class="lab" style="color:var(--teal)">The deterministic core</div><p>The store, the versioning, the conflict <em>rulebook</em>, the ranking, and forgetting. Pure logic: the same inputs always produce the same outputs. <strong>Tested with exact assertions.</strong></p></div>
+      <div class="box"><div class="lab" style="color:var(--accent)">The probabilistic edges</div><p>The fuzzy AI parts: turning text into vectors (embeddings), judging contradictions (NLI), and pulling facts out of messages (extraction). Plugged in behind clean interfaces.</p></div>
+    </div>
+    <p>Because the AI parts are <em>injected</em>, the whole consequential core can be tested without any model weights at all — and the test suite proves the important behavior deterministically. (The fuzzy parts get their own, separate, statistical checks.)</p>
+
+    <h3>The write path — where conflict-awareness lives</h3>
+    <div class="flow">
+      <div class="step"><div class="t">EXTRACT</div><div class="d">Pull candidate facts out of the message (a small local LLM).</div></div>
+      <div class="step"><div class="t">GATHER</div><div class="d">Find existing beliefs about the same thing — same slot + similar meaning.</div></div>
+      <div class="step"><div class="t">CLASSIFY</div><div class="d">Does the new fact entail, contradict, or sit neutral to each?</div></div>
+      <div class="step"><div class="t">DECIDE</div><div class="d">The pure rulebook picks one action.</div></div>
+      <div class="step"><div class="t">APPLY</div><div class="d">Supersede / quarantine / merge / skip — with an audit record.</div></div>
+    </div>
+    <p>The guiding rule of the rulebook: <strong>when in doubt, coexist and flag — never delete.</strong> The most destructive action it will take on its own (supersede) is reversible, and a low-trust contradiction can never win.</p>
+
+    <h3>The read path — retrieve, rank, and know when to stay quiet</h3>
+    <div class="flow">
+      <div class="step"><div class="t">EMBED</div><div class="d">Turn the question into a vector.</div></div>
+      <div class="step"><div class="t">RETRIEVE</div><div class="d">Pull the closest active facts (optionally as-of a past date).</div></div>
+      <div class="step"><div class="t">RANK</div><div class="d">Score = similarity × recency × confidence.</div></div>
+      <div class="step"><div class="t">ABSTAIN?</div><div class="d">If the best score is too weak, return <code>unknown</code> — don't guess.</div></div>
+    </div>
+
+    <h3>The forget path — scheduled, reversible, safe by default</h3>
+    <div class="flow">
+      <div class="step"><div class="t">SCAN</div><div class="d">Find facts that are long-superseded, expired, or low-value &amp; untouched.</div></div>
+      <div class="step"><div class="t">DRY-RUN</div><div class="d">List what <em>would</em> go. Mutate nothing by default.</div></div>
+      <div class="step"><div class="t">ARCHIVE</div><div class="d">Soft-hide (reversible). Raw episodes are never touched.</div></div>
+    </div>
+  </section>
+
+  <section id="architecture">
+    <div class="kicker">05 · Architecture</div>
+    <h2>One file, no server, every component free.</h2>
+    <p>The entire system is a Python library plus a small server. There is no database to run, no cloud account, no API key. State lives in a single SQLite file.</p>
+
+    <h3>The free stack</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Layer</th><th>Choice</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Inference (extract · answer)</td><td><code>qwen2.5:3b</code> via Ollama</td><td>small, fast, runs on a laptop; bigger models optional</td></tr>
+        <tr><td>Embeddings</td><td><code>nomic-embed-text</code> (768-d)</td><td>strong local embeddings; a 384-d fallback is swappable</td></tr>
+        <tr><td>Store (vectors + relations)</td><td><strong>SQLite + sqlite-vec</strong></td><td>one file, full SQL, vector search — no server</td></tr>
+        <tr><td>Contradiction classifier</td><td><strong>DeBERTa-v3 NLI</strong></td><td>a dedicated 3-class entail/neutral/contradict head</td></tr>
+        <tr><td>Agent interface</td><td><strong>MCP</strong> (FastMCP)</td><td>any MCP client reads/writes memory with zero glue</td></tr>
+      </tbody>
+    </table></div>
+    <p>The only cost is your own electricity. The whole thing is tuned to fit in <strong>16&nbsp;GB of RAM</strong>.</p>
+
+    <h3>The data model, in plain terms</h3>
+    <ul class="clean">
+      <li><strong><code>facts</code></strong> — the beliefs. Each is an <em>entity · attribute · value</em> triple (e.g. <code>user · lives_in · London</code>) carrying both time ranges, a status (active / superseded / quarantined / archived), a confidence, and a trust level.</li>
+      <li><strong><code>episodes</code></strong> — the raw, append-only events (the original messages). <strong>Never destroyed.</strong> Because facts are derived from episodes, the whole semantic memory can be rebuilt from them.</li>
+      <li><strong><code>audit_log</code></strong> — a reasoning record for every supersede / quarantine / forget. It outlives the fact it describes.</li>
+      <li><strong><code>conflicts</code></strong> — the human/agent review queue: writes that couldn't be safely auto-applied.</li>
+    </ul>
+    <div class="box"><div class="lab" style="color:var(--teal)">A neat implementation detail</div><p>Open-ended time bounds use a sentinel integer ("the year 9999") rather than <code>NULL</code>, because the vector extension rejects <code>NULL</code> in its metadata filters. Small decision, but it's the kind of thing that quietly makes the bitemporal queries actually work. Retrieval is two-stage: a fast vector <em>k</em>-nearest-neighbor search, then a single batched lookup into the facts table with the time/status filter applied — ordered deterministically so results never wobble between runs.</p></div>
+
+    <h3>The conflict rulebook (a taste)</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Situation</th><th>Action</th></tr></thead>
+      <tbody>
+        <tr><td>New value contradicts an old one, equal or higher trust</td><td><strong>Supersede</strong> — new becomes current, old kept in history</td></tr>
+        <tr><td>New value contradicts, but from a <em>lower-trust</em> source</td><td><strong>Quarantine</strong> — belief holds, conflict opened for review</td></tr>
+        <tr><td>The model is unsure (low margin)</td><td><strong>Quarantine</strong> — never let a shaky verdict delete anything</td></tr>
+        <tr><td>New value entails / corroborates the old</td><td><strong>Merge</strong> — bump confidence</td></tr>
+        <tr><td>Same value again</td><td><strong>Skip</strong> — no duplicate version</td></tr>
+        <tr><td>Different but non-contradictory value</td><td><strong>Coexist</strong> — a multi-valued attribute</td></tr>
+        <tr><td>Explicit "no longer…"</td><td><strong>Retract</strong> — cut validity, keep history</td></tr>
+      </tbody>
+    </table></div>
+
+    <h3>The agent interface: six MCP tools</h3>
+    <p>Palimpsest ships as an <strong>MCP server</strong>, so any compatible AI client can use it as long-term memory with no custom code: <code>remember</code>, <code>recall</code>, <code>update</code>, <code>forget</code>, <code>conflicts</code>, and <code>timeline</code>. Times are shown as friendly ISO-8601 strings at this boundary, even though the engine works in raw milliseconds inside.</p>
+  </section>
+
+  <section id="evidence">
+    <div class="kicker">06 · The evidence</div>
+    <h2>What makes this résumé-grade is the proof, not the code.</h2>
+    <p>Anyone can claim "conflict-aware." The interesting question is: <em>can you show the number move when you remove the mechanism?</em> Palimpsest's headline claims rest on <strong>judge-free</strong> evidence — exact assertions on the store's state, not a noisy LLM grading another LLM.</p>
+
+    <h3>① Reconciliation cases — 9 / 9, exact assertions</h3>
+    <p>Each case is a scripted sequence of writes plus an <em>exact</em> expectation about the resulting belief state (current value, full history, time-travel reads, quarantine, open conflicts). Correctness is <code>==</code>, not a judge. They cover supersession, poisoning resistance, authority override, bitemporal time-travel, coexistence, duplicates, and negation.</p>
+
+    <h3>② Ablation — what does each component actually buy?</h3>
+    <p>Run the same scenarios with each mechanism removed. The accuracy drop is what that mechanism is worth.</p>
+    <div class="bars">
+      <div class="bar"><span class="bn">full system</span><span class="bt full" style="width:100%"></span><span class="bv">1.00</span></div>
+      <div class="bar"><span class="bn">− reconciliation</span><span class="bt" style="width:60%"></span><span class="bv">0.60</span></div>
+      <div class="bar"><span class="bn">− trust</span><span class="bt" style="width:80%"></span><span class="bv">0.80</span></div>
+      <div class="bar"><span class="bn">− abstention</span><span class="bt" style="width:80%"></span><span class="bv">0.80</span></div>
+    </div>
+    <p>Reading it: reconciliation buys <strong>+0.40</strong> (it fixes both stale-retrieval and poisoning), trust buys <strong>+0.20</strong> (poisoning resistance), abstention buys <strong>+0.20</strong> (the honest "unknown"). A useful, honest finding falls out too: simple recency already handles <em>easy</em> updates, so reconciliation's real, unique value is <strong>retrieval hygiene</strong> (keeping a stale fact out when the query is closer to the old value) plus poisoning resistance.</p>
+
+    <h3>③ The contradiction model — measured, with an honest error bar</h3>
+    <p>The NLI head is held to a bar (≥0.85 accuracy, ≥0.90 contradiction-recall) over a labeled gold set. Measured on <strong>68 pairs</strong>, it scores <strong>0.941 accuracy</strong> and <strong>1.000 contradiction-recall</strong>.</p>
+    <div class="box honest"><div class="lab">⚖ The honest part (this is the point)</div><p>The first model checkpoint <em>failed</em> the bar: it read "works at Acme" vs "works at Globex" as <em>entailment</em> — it didn't know two employers are mutually exclusive. That's exactly the silent stale-belief the gate exists to catch. Swapping to an adversarially-trained checkpoint fixed it. And even at the passing number, the statistical confidence interval's lower bound is 0.867 — so the <em>point estimate</em> clears 0.90 but a fully confidence-bounded claim wants a bigger gold set. That caveat is written into the results, not hidden. Honest evaluation <em>is</em> the differentiator.</p></div>
+
+    <h3>④ The cost story (LoCoMo baseline)</h3>
+    <p>On the LoCoMo benchmark, a memory-augmented retrieval reaches the same answer quality as stuffing the entire conversation into the prompt while using <strong>~111× fewer context tokens</strong> (≈123 vs ≈13,650 per query). The whole point of a memory system is to <em>not</em> stuff the context window — and that shows up immediately.</p>
+    <div class="box honest"><div class="lab">⚖ Why these numbers are labeled "directional"</div><p>The benchmark numbers use a deliberately weak, weight-free configuration and a token-overlap score — they establish a reproducible baseline, not a leaderboard claim. This caution is well-earned: in this very field, one framework's published <strong>84%</strong> LoCoMo score was later recomputed by a competitor at <strong>58%</strong>. Noisy LLM judges are why Palimpsest's headline claims rest on the judge-free evidence above.</p></div>
+  </section>
+
+  <section id="landscape">
+    <div class="kicker">07 · Where it fits</div>
+    <h2>The field optimizes the read path. Palimpsest owns the write path.</h2>
+    <p>Agent memory is a crowded space, but the crowd is mostly working on <em>retrieval</em>. Here's an honest map (compiled June 2026 from public docs; these tools evolve quickly, so verify before quoting — a few cells are marked unconfirmed).</p>
+    <div class="tw"><table>
+      <thead><tr><th>System</th><th>Update / reconcile</th><th>Typed contradiction</th><th>Bitemporal time-travel</th><th>Forgetting</th><th>Trust / anti-poison</th><th>Local &amp; free</th></tr></thead>
+      <tbody>
+        <tr class="me"><td>Palimpsest</td><td><span class="yes">✓ rulebook</span></td><td><span class="yes">✓ NLI</span></td><td><span class="yes">✓ two-axis</span></td><td><span class="yes">✓ reversible</span></td><td><span class="yes">✓ per-fact</span></td><td><span class="yes">✓</span></td></tr>
+        <tr><td>Mem0</td><td><span class="yes">✓ LLM</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="mid">~ delete</span></td><td><span class="no">✗</span></td><td><span class="mid">~ OSS+cloud</span></td></tr>
+        <tr><td>Zep / Graphiti</td><td><span class="yes">✓ edge invalidation</span></td><td><span class="mid">~ LLM, not typed</span></td><td><span class="yes">✓ bitemporal</span></td><td><span class="mid">~ invalidate</span></td><td><span class="no">✗</span></td><td><span class="mid">~ OSS+cloud</span></td></tr>
+        <tr><td>Letta (MemGPT)</td><td><span class="yes">✓ self-edit</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="mid">~</span></td><td><span class="no">✗</span></td><td><span class="yes">✓</span></td></tr>
+        <tr><td>Cognee</td><td><span class="yes">✓</span></td><td><span class="mid">? unconfirmed</span></td><td><span class="mid">? unconfirmed</span></td><td><span class="mid">~</span></td><td><span class="no">✗</span></td><td><span class="yes">✓</span></td></tr>
+        <tr><td>LangMem</td><td><span class="yes">✓</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="mid">~</span></td><td><span class="no">✗</span></td><td><span class="yes">✓ library</span></td></tr>
+        <tr><td>A-MEM / Memary</td><td><span class="mid">~ link/evolve</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="no">✗</span></td><td><span class="yes">✓</span></td></tr>
+      </tbody>
+    </table></div>
+    <div class="box why"><div class="lab">▲ The honest positioning</div><p>The one genuine overlap is <strong>Zep / Graphiti</strong>, which also markets bitemporal edges and fact invalidation. So Palimpsest does <em>not</em> claim to have invented bitemporal memory. Its claim is a <strong>rigorous implementation of a novel combination</strong>: bitemporal versioning <em>plus</em> a typed-NLI contradiction policy <em>plus</em> reversible forgetting <em>plus</em> per-fact trust — on a fully free, local, single-file, MCP-native stack, with judge-free evidence for each piece. No SOTA claim; a clear, defensible niche.</p></div>
+
+    <h3>Why this is relevant in late 2026</h3>
+    <ul class="clean">
+      <li><strong>MCP is everywhere.</strong> The Model Context Protocol became the default way to give agents tools and memory — a memory layer that <em>speaks MCP natively</em> drops into the ecosystem instantly.</li>
+      <li><strong>Agents now run for weeks.</strong> Long-horizon agents make the write path (update, retire, reconcile) the bottleneck, not retrieval.</li>
+      <li><strong>"Context engineering" is the discourse.</strong> The field moved past "stuff everything in the prompt"; deciding <em>what</em> to keep is the new craft.</li>
+      <li><strong>Memory poisoning is a real attack surface.</strong> Published 2025–26 attacks make provenance + trust a security requirement, not a nicety.</li>
+    </ul>
+  </section>
+
+  <section id="status">
+    <div class="kicker">08 · Honest status</div>
+    <h2>What's done, what's measured, and what isn't — stated plainly.</h2>
+    <p>The integrity of a portfolio project is in how clearly it separates "built and proven" from "built but not yet measured." Here is the real picture.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Area</th><th>State</th><th>Detail</th></tr></thead>
+      <tbody>
+        <tr><td>Core engine (store, versioning, conflict, recall, forget)</td><td><span class="pill done">done · proven</span></td><td>214 tests, ~94% coverage, ruff-clean, no stubs</td></tr>
+        <tr><td>The differentiator (write-path reconciliation)</td><td><span class="pill done">proven</span></td><td>9/9 judge-free cases + ablation deltas + live demo</td></tr>
+        <tr><td>Contradiction model (NLI)</td><td><span class="pill done">measured</span></td><td>0.941 acc / 1.000 contradiction-recall on 68 pairs (honest CI caveat)</td></tr>
+        <tr><td>MCP server (6 tools)</td><td><span class="pill done">built</span></td><td>tested via a transport-free service with fakes</td></tr>
+        <tr><td>Cost story (LoCoMo)</td><td><span class="pill done">measured</span></td><td>~111× fewer tokens than full-context; labeled directional</td></tr>
+        <tr><td>LongMemEval headline number</td><td><span class="pill partial">built · unmeasured</span></td><td>all code green; the full run is <em>compute-bound</em>, not code-bound</td></tr>
+        <tr><td>Stretch (BEAM curve, GPT-4o judge anchor, graph variant)</td><td><span class="pill todo">future</span></td><td>scoped, not started</td></tr>
+      </tbody>
+    </table></div>
+    <div class="box honest"><div class="lab">⚖ The one real gap, named</div><p>The LongMemEval benchmark headline number is <strong>not yet measured</strong>. Everything needed to produce it is built and green — the blocker is that running a small local LLM over ~115,000-token conversation histories for 500 questions is slow on a 16&nbsp;GB laptop. The first slices also <em>abstained</em> (answered "unknown") and need retrieval-threshold tuning. This is a hardware + tuning task, not a missing feature — and it's exactly what the next section is for.</p></div>
+  </section>
+
+  <section id="next">
+    <div class="kicker">09 · Next steps</div>
+    <h2>Move the benchmark to free GPU; keep coding on the laptop.</h2>
+    <p>The recommendation is simple: this Mac is perfect for the code and the (already-done) weight-free evidence; the <em>benchmark run</em> belongs on a GPU. All free.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Task</th><th>MacBook Air (16 GB, CPU)</th><th>3050 laptop</th><th>Kaggle T4 (free)</th></tr></thead>
+      <tbody>
+        <tr><td>Tests + demo + ablations + NLI measure</td><td><span class="yes">✓ instant</span></td><td><span class="yes">✓</span></td><td><span class="yes">✓</span></td></tr>
+        <tr><td>LongMemEval slice (5–50 Q) for tuning</td><td><span class="mid">~ slow</span></td><td><span class="yes">✓ good</span></td><td><span class="yes">✓ good</span></td></tr>
+        <tr><td>LongMemEval full 500-Q headline</td><td><span class="no">✗</span></td><td><span class="mid">~ overnight</span></td><td><span class="yes">✓ best</span></td></tr>
+      </tbody>
+    </table></div>
+    <p><strong>Plan:</strong> ① iterate on slices and the abstention threshold on the 3050; ② run the final 500-question benchmark on a free Kaggle T4 (well within the 30 GPU-hours/week quota) using the bundled <code>scripts/run_longmemeval.sh</code>; ③ report results <em>per question-type</em> (Palimpsest should shine on knowledge-update and abstention), framed as scale-validation, not a leaderboard claim. The full recipe, commands, and the abstention-tuning checklist live in <code>docs/NEXT_STEPS.md</code>.</p>
+  </section>
+
+  <section id="try">
+    <div class="kicker">10 · Try it yourself</div>
+    <h2>From zero to the demo in three commands.</h2>
+    <pre><code><span class="c"># 1. environment (Python 3.11) + dev deps</span>
+uv venv --python 3.11 &amp;&amp; uv pip install -e ".[dev]"
+
+<span class="c"># 2. the deterministic test suite — no model weights, no network</span>
+uv run pytest
+
+<span class="c"># 3. the headline demo: naive memory vs Palimpsest, &lt;1s, no GPU</span>
+uv run python -m eval.demo</code></pre>
+    <p>And the evidence commands:</p>
+    <pre><code>python -m eval.cases        <span class="c"># 9/9 judge-free reconciliation cases</span>
+python -m eval.ablations    <span class="c"># what each component buys: +0.40 / +0.20 / +0.20</span>
+python -m eval.report       <span class="c"># a markdown report with charts</span></code></pre>
+    <p>To serve it as live memory for any MCP-compatible agent (needs the optional model extras):</p>
+    <pre><code>uv pip install -e ".[mcp,nli]"
+./scripts/setup_ollama.sh   <span class="c"># pulls the local models, health-checks</span>
+uv run palimpsest --db memory.db   <span class="c"># stdio MCP server, six tools</span></code></pre>
+  </section>
+
+  </main>
+</div>
+
+<footer class="foot">
+  <p><strong>Palimpsest</strong> — a conflict-aware, bitemporal memory layer for AI agents. Built on a 100% free, local stack: SQLite + sqlite-vec, Ollama (<code>qwen2.5:3b</code>, <code>nomic-embed-text</code>), DeBERTa-v3 NLI, and the MCP SDK. Licensed Apache-2.0 (code only; benchmark datasets are downloaded, not committed).</p>
+  <p>Deep dives: <code>README.md</code> · <code>docs/ARCHITECTURE.md</code> · <code>docs/DECISIONS.md</code> · <code>docs/RESULTS.md</code> · <code>docs/NEXT_STEPS.md</code> · <code>docs/research/landscape-2026.md</code>. &nbsp;Author: Krishnarjun&nbsp;J.</p>
+</footer>
+
+<script>
+  var prog=document.getElementById('progress');
+  var links=[].slice.call(document.querySelectorAll('nav.toc a'));
+  var secs=links.map(function(a){return document.querySelector(a.getAttribute('href'));});
+  function onScroll(){
+    var st=window.scrollY||document.documentElement.scrollTop;
+    var h=document.documentElement.scrollHeight-window.innerHeight;
+    prog.style.width=(h>0?(st/h*100):0)+'%';
+    var idx=0;
+    for(var i=0;i<secs.length;i++){ if(secs[i]&&secs[i].getBoundingClientRect().top<=120) idx=i; }
+    links.forEach(function(a,i){a.classList.toggle('active',i===idx);});
+  }
+  document.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',onScroll); onScroll();
+</script>
+</body>
+</html>

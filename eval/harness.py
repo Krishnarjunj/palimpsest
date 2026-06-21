@@ -33,6 +33,12 @@ class MemoryProvider(Protocol):
 
     def ingest(self, text: str, *, occurred_at: int | None = None, source: str | None = None) -> None: ...
 
+    def ingest_batch(self, turns: list[tuple[str, int | None, str | None]]) -> None:
+        """Ingest a group of ``(text, occurred_at, source)`` turns. Optional: providers whose ingest is
+        cheap may just loop :meth:`ingest`; the conflict-aware provider extracts the *whole group in one
+        LLM call*, which is what makes a long-haystack benchmark tractable. The run driver falls back to
+        per-turn :meth:`ingest` when a provider does not implement this."""
+
     def context(self, query: str, *, as_of: int | None = None, k: int = 5) -> tuple[str, list[int]]:
         """Return ``(context_block, retrieved_ids)`` for the answerer."""
 
@@ -64,7 +70,7 @@ def extractive_answerer(question: str, context: str) -> AnswerResult:
     )
 
 
-def make_ollama_answerer(model: str = "qwen3:8b", client: object | None = None) -> Answerer:  # pragma: no cover - needs Ollama
+def make_ollama_answerer(model: str = "qwen2.5:3b", client: object | None = None) -> Answerer:  # pragma: no cover - needs Ollama
     """Factory for the production LLM answerer. Lazy-imports ``ollama``; cassette-backed in tests."""
 
     _PROMPT = (

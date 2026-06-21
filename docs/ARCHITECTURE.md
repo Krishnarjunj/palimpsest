@@ -9,7 +9,7 @@ This document is the engineering source of truth for the data model, the three p
 
 | Layer | Choice |
 |---|---|
-| Inference (extraction, consolidation, eval judge) | Ollama + `qwen3:8b` (Q4), local |
+| Inference (extraction, consolidation, answerer) | Ollama + `qwen2.5:3b` default (small, non-reasoning); `qwen3:8b` optional (LLM judge / max-quality extraction), local |
 | Embeddings | nomic-embed-text (768) via Ollama; `bge-small-en-v1.5` (384) fallback |
 | Vector + relational store | SQLite + sqlite-vec (single file) |
 | Contradiction classifier | DeBERTa-v3 NLI (3-class) |

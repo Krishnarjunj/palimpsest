@@ -165,6 +165,10 @@ uv run python -m eval.scripts.download_locomo                 # → data/locomo/
 uv run python -m eval.run --provider naive-rag   --embedder hashing-bow --answerer extractive
 uv run python -m eval.run --provider no-memory
 uv run python -m eval.run --provider full-context
-# With Ollama running (qwen3:8b), swap in the real answerer / embedder:
+# With Ollama running (default models qwen2.5:3b + nomic-embed-text), swap in the real answerer / embedder:
 uv run python -m eval.run --provider naive-rag --embedder nomic --answerer ollama
+# The conflict-aware provider on a real LongMemEval slice. --ingest-batch groups a session's turns into one
+# extraction call (instead of one-per-turn), which is what makes the slice finish in minutes, not hours:
+uv run python -m eval.run --dataset longmemeval --provider palimpsest \
+    --embedder nomic --answerer ollama --ingest-batch 16 --limit 5
 ```

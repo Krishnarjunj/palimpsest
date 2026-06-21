@@ -38,6 +38,7 @@ class LongMemTurn:
     speaker: str
     text: str
     occurred_at: int
+    session: int = 0  # session index — batched ingest groups turns within a session, never across
 
 
 @dataclass(slots=True)
@@ -75,6 +76,7 @@ def load_longmemeval(path: str | Path = DEFAULT_DATA_PATH) -> list[LongMemSample
                         speaker=str(turn.get("role", "")),
                         text=str(turn.get("content", "")),
                         occurred_at=base + t_idx,  # preserve intra-session order
+                        session=s_idx,
                     )
                 )
         qa = [{

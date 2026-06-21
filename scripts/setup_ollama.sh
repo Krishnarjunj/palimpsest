@@ -23,7 +23,8 @@ fi
 
 echo "==> Pulling models…"
 ollama pull nomic-embed-text   # 768-dim embeddings (~275 MB) — embedder
-ollama pull qwen3:8b           # extraction + LLM judge/answerer (~5 GB)
+ollama pull qwen2.5:3b         # default extractor + answerer (~2 GB) — small, non-reasoning, fast
+ollama pull qwen3:8b           # optional: stronger LLM judge / max-quality extraction (~5 GB)
 
 echo "==> Health check:"
 curl -sf http://localhost:11434/api/tags | head -c 400; echo
@@ -35,10 +36,11 @@ cat <<'NEXT'
   # weight-backed end-to-end smoke (skips automatically if Ollama is down):
   uv run pytest tests/integration/test_ollama_e2e.py -v
 
-  # a real LongMemEval slice with the conflict-aware provider:
+  # a real LongMemEval slice with the conflict-aware provider (batched ingest = one extraction call
+  # per ~16-turn group instead of one per turn — what makes a real slice finish in minutes, not hours):
   uv run python -m eval.scripts.download_longmemeval
   uv run python -m eval.run --dataset longmemeval --provider palimpsest \
-      --embedder nomic --answerer ollama --limit 5
+      --embedder nomic --answerer ollama --ingest-batch 16 --limit 5
 
   # serve the memory layer over MCP:
   uv run palimpsest --db memory.db

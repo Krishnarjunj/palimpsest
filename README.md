@@ -25,7 +25,7 @@ What makes this résumé-grade is **the evidence, not the code**: baselines, abl
 
 | Layer | Choice |
 |---|---|
-| Inference (extraction · consolidation · eval judge) | **Ollama** + `qwen3:8b` (Q4), local |
+| Inference (extraction · consolidation · answerer) | **Ollama** + `qwen2.5:3b` default (small, non-reasoning, fast); `qwen3:8b` optional for the LLM judge / max-quality extraction, local |
 | Embeddings | **nomic-embed-text** (768-dim) via Ollama; `bge-small-en-v1.5` (384) swappable fallback |
 | Vector + relational store | **SQLite + sqlite-vec** — a single file, no server |
 | Contradiction classifier | **DeBERTa-v3 NLI** (3-class), local |
@@ -38,7 +38,7 @@ The only non-zero input is your own hardware + time + electricity. Tuned for **1
 
 ## Status
 
-✅ **Core build complete (phases 0–5).** Every layer is in and CI-green — **201 tests, ~94% coverage,
+✅ **Core build complete (phases 0–5).** Every layer is in and CI-green — **207 tests, ~94% coverage,
 ruff clean, no weights or network in CI** — and **no `NotImplementedError` stubs remain**:
 
 - **Store** — SQLite + sqlite-vec with a tested numpy-fallback search that returns identical ordered ids.
@@ -62,10 +62,13 @@ fakes in CI and need a live model to run for real. `scripts/setup_ollama.sh` is 
 (installs the `nli`/`mcp` extras, pulls the models, health-checks the server); the nomic embedding path
 is **verified live** by `tests/integration/test_ollama_e2e.py` (real 768-dim semantic recall, skipped
 unless Ollama is up). Run the real benchmark with
-`uv run python -m eval.run --dataset longmemeval --provider palimpsest --embedder nomic --answerer ollama`.
-What is still *unmeasured* (not unbuilt) is the LongMemEval knowledge-update/temporal number and the NLI
-gold-set bar against real weights. Beyond that, only the **stretch** items remain (BEAM scale curve,
-LongMemEval_M, an optional paid GPT-4o judge anchor, a graph variant).
+`uv run python -m eval.run --dataset longmemeval --provider palimpsest --embedder nomic --answerer ollama --ingest-batch 16`.
+Ingest is **batched** (`PalimpsestProvider.ingest_batch`): a session is extracted in one LLM call instead
+of one-per-turn, which — with the small default extractor — turns a per-turn run that was ~17 h/question
+into a slice that finishes in minutes. What is still *unmeasured* (not unbuilt) is the LongMemEval
+knowledge-update/temporal number on a real slice and the NLI gold-set bar against real weights. Beyond
+that, only the **stretch** items remain (BEAM scale curve, LongMemEval_M, an optional paid GPT-4o judge
+anchor, a graph variant).
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md)
 for locked decisions + pinned versions.
@@ -84,7 +87,7 @@ uv run pytest
 
 # 3. (Optional) For the probabilistic edges — extraction, embeddings, NLI, judge —
 #    install Ollama, pull the models, and add the heavy extras:
-#      ollama pull qwen3:8b && ollama pull nomic-embed-text
+#      ollama pull qwen2.5:3b && ollama pull nomic-embed-text   # qwen3:8b optional (judge/max-quality)
 #      uv pip install -e ".[mcp,nli,eval]"
 ```
 

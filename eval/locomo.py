@@ -32,6 +32,7 @@ class LocomoTurn:
     speaker: str
     text: str
     occurred_at: int
+    session: int = 0  # session index — batched ingest groups turns within a session, never across
 
 
 @dataclass(slots=True)
@@ -78,6 +79,7 @@ def load_locomo(path: str | Path = DEFAULT_DATA_PATH) -> list[LocomoSample]:
                         speaker=str(turn.get("speaker", "")),
                         text=str(turn.get("text", "")),
                         occurred_at=ts + t_idx,  # preserve intra-session order
+                        session=s_idx,
                     )
                 )
         qa = [

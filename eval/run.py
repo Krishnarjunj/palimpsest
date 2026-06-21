@@ -24,6 +24,26 @@ from .locomo import LocomoSample, iter_questions, load_locomo
 from .metrics import JsonlMetricsWriter, QueryRecord, aggregate, token_f1
 
 
+def _group_turns(turns, batch_size: int):
+    """Yield ``(text, occurred_at, source)`` batches for ``ingest_batch``. Batches never cross a session
+    boundary (so reconciliation stays session-ordered in time) and are capped at ``batch_size`` turns.
+    ``batch_size <= 1`` yields one turn per batch — exactly the per-turn ingest path — so the default is
+    behaviour-preserving for every provider; larger sizes let the conflict-aware provider extract a whole
+    session in one LLM call (the cost lever that makes a long-haystack benchmark tractable)."""
+    size = max(1, batch_size)
+    group: list[tuple[str, int | None, str | None]] = []
+    cur_session = None
+    for turn in turns:
+        session = getattr(turn, "session", 0)
+        if group and (session != cur_session or len(group) >= size):
+            yield group
+            group = []
+        cur_session = session
+        group.append((turn.text, turn.occurred_at, getattr(turn, "speaker", None)))
+    if group:
+        yield group
+
+
 def run_benchmark(
     samples: Sequence[LocomoSample],
     provider: MemoryProvider,
@@ -32,15 +52,26 @@ def run_benchmark(
     judge: Judge | None = None,
     k: int = 5,
     writer: JsonlMetricsWriter | None = None,
+    ingest_batch_size: int = 1,
 ) -> tuple[list[QueryRecord], dict[str, float]]:
-    """Run ``provider`` over ``samples`` and return ``(per_query_records, aggregate_summary)``."""
+    """Run ``provider`` over ``samples`` and return ``(per_query_records, aggregate_summary)``.
+
+    ``ingest_batch_size`` groups each session's turns into batches of up to that many turns and feeds them
+    to ``provider.ingest_batch`` (falling back to per-turn ``ingest`` for a provider that lacks it). The
+    default of 1 is per-turn — identical to the original loop — so existing numbers are unchanged; a real
+    LongMemEval run raises it so the conflict-aware provider extracts a session per LLM call."""
     answerer = answerer or extractive_answerer
     judge = judge or F1Judge()
+    batcher = getattr(provider, "ingest_batch", None)
     records: list[QueryRecord] = []
     for sample in samples:
         provider.reset()
-        for turn in sample.turns:
-            provider.ingest(turn.text, occurred_at=turn.occurred_at, source=turn.speaker)
+        for group in _group_turns(sample.turns, ingest_batch_size):
+            if batcher is not None:
+                batcher(group)
+            else:  # provider predates ingest_batch — fall back to the per-turn path
+                for text, occurred_at, source in group:
+                    provider.ingest(text, occurred_at=occurred_at, source=source)
         for query_id, question, gold, _category in iter_questions([sample]):
             t0 = perf_counter()
             context, retrieved_ids = provider.context(question, k=k)
@@ -71,11 +102,14 @@ def run_benchmark(
 
 
 def build_provider(
-    name: str, *, embedder=None, dim: int | None = None, classifier=None, extractor=None
+    name: str, *, embedder=None, dim: int | None = None, classifier=None, extractor=None,
+    open_vocab: bool = False,
 ) -> MemoryProvider:
     """Construct a provider by name. ``palimpsest`` needs an embedder plus a classifier and extractor;
     both default to the production seams (DeBERTa NLI + the local-LLM extractor), which load lazily — so
-    construction stays weight-free and a caller can inject deterministic ones in tests."""
+    construction stays weight-free and a caller can inject deterministic ones in tests. ``open_vocab``
+    selects the permissive extractor (keep off-vocab predicates) for open-domain recall like LongMemEval;
+    leave it False for the controlled personal-attribute vocab that makes conflict-slotting precise."""
     from .baselines import (
         FullContextProvider,
         NaiveRagProvider,
@@ -99,9 +133,11 @@ def build_provider(
 
             classifier = DebertaNliClassifier()
         if extractor is None:  # pragma: no cover - the real extractor needs Ollama
+            from functools import partial
+
             from palimpsest.extract import extract
 
-            extractor = extract
+            extractor = partial(extract, open_vocab=open_vocab)
         return PalimpsestProvider(embedder=embedder, classifier=classifier, extractor=extractor)
     raise ValueError(f"unknown provider {name!r}")
 
@@ -152,6 +188,16 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - manual be
     parser.add_argument("--out", default=None, help="output dir (defaults to out/<dataset>)")
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument("--limit", type=int, default=0, help="cap samples (0 = all)")
+    parser.add_argument(
+        "--ingest-batch", type=int, default=16,
+        help="turns per extraction call for palimpsest (1 = per-turn; higher = fewer/larger LLM calls, "
+             "the lever that makes a real LongMemEval slice tractable). No-op for the other providers.",
+    )
+    parser.add_argument(
+        "--vocab", choices=["open", "closed"], default="open",
+        help="palimpsest extraction vocabulary: 'open' keeps off-vocab predicates so open-domain answers "
+             "(LongMemEval) survive; 'closed' restricts to the controlled personal-attribute vocab.",
+    )
     args = parser.parse_args(argv)
 
     samples = load_dataset(args.dataset, args.data or _DEFAULT_DATA[args.dataset])
@@ -159,7 +205,7 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - manual be
         samples = samples[: args.limit]
     needs_embedder = args.provider in ("naive-rag", "palimpsest")
     embedder = _build_embedder(args.embedder) if needs_embedder else None
-    provider = build_provider(args.provider, embedder=embedder)
+    provider = build_provider(args.provider, embedder=embedder, open_vocab=(args.vocab == "open"))
     if args.answerer == "ollama":
         from .harness import make_ollama_answerer
 
@@ -172,7 +218,10 @@ def main(argv: list[str] | None = None) -> None:  # pragma: no cover - manual be
     tag = f"{args.provider}_{args.embedder}_{args.answerer}"
     jsonl_path = out_dir / f"{tag}.jsonl"
     with JsonlMetricsWriter(jsonl_path) as writer:
-        _records, summary = run_benchmark(samples, provider, answerer=answerer, k=args.k, writer=writer)
+        _records, summary = run_benchmark(
+            samples, provider, answerer=answerer, k=args.k, writer=writer,
+            ingest_batch_size=args.ingest_batch,
+        )
 
     summary_path = out_dir / f"{tag}.summary.json"
     summary_path.write_text(json.dumps(summary, indent=2), "utf-8")

@@ -66,38 +66,51 @@ class Extraction(BaseModel):
     facts: list[Triple] = Field(default_factory=list)
 
 
+#: Default extraction model. A small *non-reasoning* instruct model: per-turn 8B extraction over a long
+#: haystack is intractable (≈17 h for one 491-turn LongMemEval question), and a reasoning model wastes
+#: most of its budget on a think-trace. A 3B instruct model decodes faster *and* emits far fewer tokens,
+#: which — together with batched ingest (``PalimpsestProvider.ingest_batch``) — is what makes a real
+#: LongMemEval slice tractable. Override per call with ``model=`` (e.g. ``qwen3:8b`` for max quality).
+DEFAULT_EXTRACT_MODEL = "qwen2.5:3b"
+
 # ``/no_think`` keeps reasoning models (qwen3) from emitting a long think-trace before the JSON — without
-# it, schema-constrained decoding can balloon to tens of thousands of tokens per call. ``num_predict``
-# is a hard backstop on the same failure mode.
+# it, schema-constrained decoding can balloon to tens of thousands of tokens per call. It is inert for a
+# non-reasoning model (the default), so it stays as a guard for anyone who points ``model=`` at qwen3.
+# ``num_predict`` is a hard backstop on the same failure mode. The prompt accepts a single message or a
+# multi-turn transcript block (batched ingest passes a whole session at once).
 _EXTRACT_PROMPT = (
-    "Extract the durable facts stated in the message as subject/predicate/object triples. Use a short "
-    "snake_case predicate. Include only facts that are actually asserted — skip questions, opinions, and "
-    "hypotheticals. If a fact is negated ('no longer', 'stopped'), set polarity to 'negate'.\n\n"
-    "Message: {text} /no_think"
+    "Extract the durable facts stated in the conversation excerpt below as subject/predicate/object "
+    "triples. Use a short snake_case predicate. Include only facts actually asserted by a speaker — "
+    "skip questions, opinions, and hypotheticals. If a fact is negated ('no longer', 'stopped'), set "
+    "polarity to 'negate'.\n\nConversation:\n{text}\n/no_think"
 )
 _EXTRACT_OPTIONS = {"temperature": 0, "seed": 42, "num_predict": 1024}
 
 
-def _parse_extraction(content: str | None) -> list[FactDraft]:
+def _parse_extraction(content: str | None, *, open_vocab: bool = False) -> list[FactDraft]:
     """Decode the model's JSON into drafts, tolerating an empty or malformed response (a reasoning model
     can return ``''`` when it exhausts its budget) — a bad turn yields no facts, never a crash."""
     text = (content or "").strip()
     if not text:
         return []
     try:
-        return normalize(Extraction.model_validate_json(text).facts)
+        return normalize(Extraction.model_validate_json(text).facts, open_vocab=open_vocab)
     except ValidationError:
         return []
 
 
-def extract(text: str, *, client: object | None = None, model: str = "qwen3:8b") -> list[FactDraft]:
+def extract(
+    text: str, *, client: object | None = None, model: str = DEFAULT_EXTRACT_MODEL, open_vocab: bool = False
+) -> list[FactDraft]:
     """Run schema-constrained extraction and normalize. Returns normalized :class:`FactDraft`s.
 
     ``client`` is any object exposing Ollama's ``chat`` (the real ``ollama`` module by default, lazily
     imported; a fake in tests). The call is pinned to ``temperature=0, seed=42``, capped at
     ``num_predict`` tokens, and constrained to :meth:`Extraction.model_json_schema`, so the JSON *shape*
-    is guaranteed; :func:`normalize` is the truthfulness gate that follows (off-vocab predicates and
-    unresolved pronouns are dropped). An empty/invalid response degrades to no facts, not an exception."""
+    is guaranteed; :func:`normalize` is the truthfulness gate that follows (unresolved pronouns dropped;
+    off-vocab predicates dropped unless ``open_vocab``). An empty/invalid response degrades to no facts,
+    not an exception. Set ``open_vocab=True`` for open-domain recall (e.g. LongMemEval), where the answer
+    is an arbitrary fact rather than one of the controlled personal attributes."""
     if client is None:  # pragma: no cover - needs Ollama
         import ollama
 
@@ -108,7 +121,7 @@ def extract(text: str, *, client: object | None = None, model: str = "qwen3:8b")
         format=Extraction.model_json_schema(),
         options=_EXTRACT_OPTIONS,
     )
-    return _parse_extraction(response["message"]["content"])
+    return _parse_extraction(response["message"]["content"], open_vocab=open_vocab)
 
 
 #: Bare pronouns we refuse as entity ids — an unresolved coreference must not become a fact subject.
@@ -119,17 +132,22 @@ def _surface(entity_id: str, attribute: str, value: str | None) -> str:
     return " ".join(part for part in (entity_id, attribute, value) if part)
 
 
-def normalize(triples: list[Triple]) -> list[FactDraft]:
-    """Apply the synonym map, drop off-vocab predicates and unresolved pronouns, carry polarity.
+def normalize(triples: list[Triple], *, open_vocab: bool = False) -> list[FactDraft]:
+    """Apply the synonym map, carry polarity, and drop unresolved pronouns; in closed mode (default) also
+    drop off-vocab predicates.
 
     The schema guarantees JSON *shape*; this is the truthfulness gate. A predicate is lowercased and
-    spaces become underscores, then resolved through :data:`PREDICATE_SYNONYMS`; anything still outside
-    :data:`PREDICATE_VOCAB` is dropped, as is any triple whose subject is empty or a bare pronoun."""
+    spaces become underscores, then resolved through :data:`PREDICATE_SYNONYMS`. In the default *closed*
+    mode anything still outside :data:`PREDICATE_VOCAB` is dropped — the tight personal-attribute vocab
+    that makes conflict-slotting precise. With ``open_vocab=True`` an off-vocab predicate is instead
+    *kept* (so open-domain answers survive, e.g. LongMemEval); recognized predicates are still
+    canonicalized so reconciliation keeps working for the personal attributes it knows. Either way, a
+    triple whose subject is empty or a bare pronoun, or whose predicate is empty, is dropped."""
     drafts: list[FactDraft] = []
     for triple in triples:
         predicate = triple.predicate.strip().casefold().replace(" ", "_")
         predicate = PREDICATE_SYNONYMS.get(predicate, predicate)
-        if predicate not in PREDICATE_VOCAB:
+        if not predicate or (not open_vocab and predicate not in PREDICATE_VOCAB):
             continue
         subject = triple.subject.strip()
         if not subject or subject.casefold() in _PRONOUNS:
@@ -175,6 +193,7 @@ def to_candidates(drafts: list[FactDraft], embedder: Embedder) -> list[Candidate
 __all__ = [
     "PREDICATE_VOCAB",
     "PREDICATE_SYNONYMS",
+    "DEFAULT_EXTRACT_MODEL",
     "Triple",
     "Extraction",
     "extract",

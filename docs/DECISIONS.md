@@ -10,7 +10,7 @@ diverge.
 
 | Decision | Choice | Consequence |
 |---|---|---|
-| Target hardware | **16 GB RAM** | Extraction/consolidation LLM = `qwen3:8b` (Q4); nomic embed + DeBERTa NLI fit alongside |
+| Target hardware | **16 GB RAM** | Default extraction/consolidation/answerer LLM = `qwen2.5:3b` (small, non-reasoning — fast enough to batch-extract a session per call); `qwen3:8b` optional for the LLM judge / max-quality extraction; nomic embed + DeBERTa NLI fit alongside |
 | Embedding default | **nomic-embed-text · 768-dim** (via Ollama) | `vec0` schema = `FLOAT[768] DISTANCE_METRIC=cosine`; `bge-small-en-v1.5`·384 stays a swappable fallback behind one interface |
 | Time representation | **integer epoch-ms internally**, ISO-8601 only at MCP/eval boundary | Open bounds = `INF = 9_999_999_999_999`, never NULL |
 | Fact identity | **entity_id / attribute / value (+ value_num)** | `extract.Triple` maps subject/predicate/object → this at `to_candidates` |

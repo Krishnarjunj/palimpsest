@@ -18,6 +18,20 @@ def test_normalize_drops_off_vocab_predicate():
     assert normalize([Triple(subject="Maria", predicate="enjoys_sailing", object="boats")]) == []
 
 
+def test_normalize_open_vocab_keeps_off_vocab_but_still_gates():
+    """Open-vocab mode keeps off-vocab predicates (so open-domain answers survive, e.g. LongMemEval) while
+    still canonicalizing known predicates and still dropping pronoun/empty subjects."""
+    # off-vocab is dropped closed, kept (snake_cased) open
+    assert normalize([Triple(subject="Maria", predicate="enjoys sailing", object="boats")]) == []
+    kept = normalize([Triple(subject="Maria", predicate="enjoys sailing", object="boats")], open_vocab=True)
+    assert len(kept) == 1 and kept[0].attribute == "enjoys_sailing" and kept[0].value == "boats"
+    # a recognized synonym is still canonicalized in open mode, so reconciliation keeps working
+    syn = normalize([Triple(subject="Maria", predicate="company", object="Acme")], open_vocab=True)
+    assert syn[0].attribute == "works_at"
+    # a pronoun subject is still refused even with an off-vocab predicate
+    assert normalize([Triple(subject="he", predicate="random_pred", object="x")], open_vocab=True) == []
+
+
 def test_normalize_drops_pronoun_subject():
     assert normalize([Triple(subject="he", predicate="lives_in", object="Paris")]) == []
 
@@ -62,6 +76,17 @@ def test_extract_parses_schema_constrained_json_and_normalizes():
     assert call["format"] == Extraction.model_json_schema()  # JSON shape is constrained by the model
     assert call["options"]["temperature"] == 0               # deterministic decoding
     assert call["options"]["num_predict"] == 1024            # hard cap against a reasoning-model blowup
+
+
+def test_extract_defaults_to_small_nonreasoning_model():
+    """The default extractor model is swapped to a small non-reasoning instruct model — the per-turn 8B
+    path is intractable on a long haystack. The swap must be wired into the actual call."""
+    from palimpsest.extract import DEFAULT_EXTRACT_MODEL, extract
+
+    assert DEFAULT_EXTRACT_MODEL == "qwen2.5:3b"
+    client = _FakeChatClient('{"facts": []}')
+    extract("anything", client=client)
+    assert client.calls[0]["model"] == DEFAULT_EXTRACT_MODEL
 
 
 def test_extract_runs_normalize_gate_on_model_output():

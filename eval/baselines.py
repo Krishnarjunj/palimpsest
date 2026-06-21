@@ -31,6 +31,9 @@ class NoMemoryProvider:
     def ingest(self, text: str, *, occurred_at: int | None = None, source: str | None = None) -> None:
         pass
 
+    def ingest_batch(self, turns: list[tuple[str, int | None, str | None]]) -> None:
+        pass
+
     def context(self, query: str, *, as_of: int | None = None, k: int = 5) -> tuple[str, list[int]]:
         return "", []
 
@@ -48,6 +51,9 @@ class FullContextProvider:
 
     def ingest(self, text: str, *, occurred_at: int | None = None, source: str | None = None) -> None:
         self._lines.append(text)
+
+    def ingest_batch(self, turns: list[tuple[str, int | None, str | None]]) -> None:
+        self._lines.extend(text for text, _occurred_at, _source in turns)
 
     def context(self, query: str, *, as_of: int | None = None, k: int = 5) -> tuple[str, list[int]]:
         return "\n".join(self._lines), list(range(len(self._lines)))
@@ -83,6 +89,11 @@ class NaiveRagProvider:
             embedding=emb,
         )
         self._n += 1
+
+    def ingest_batch(self, turns: list[tuple[str, int | None, str | None]]) -> None:
+        # No conflict handling to amortize — naive-rag indexes every utterance, so a batch is just a loop.
+        for text, occurred_at, source in turns:
+            self.ingest(text, occurred_at=occurred_at, source=source)
 
     def context(self, query: str, *, as_of: int | None = None, k: int = 5) -> tuple[str, list[int]]:
         assert self._store is not None
@@ -183,6 +194,33 @@ class PalimpsestProvider:
                 draft.source = source
         if occurred_at is not None:
             self._anchor = max(self._anchor, occurred_at)
+        candidates = to_candidates(drafts, self._embedder)
+        conflict.ingest(
+            self._store, candidates, classifier=self._classifier, clock=self._sysclock, policy=self._policy
+        )
+        self._sysclock.advance()
+
+    def ingest_batch(self, turns: list[tuple[str, int | None, str | None]]) -> None:
+        """Extract a whole group of turns in *one* LLM call, then reconcile once. This is the cost lever
+        that makes a long-haystack benchmark tractable: a session of N turns becomes a single extraction +
+        a single ``conflict.ingest`` instead of N of each (per-turn 8B extraction over a 491-turn haystack
+        is ~17 h/question). Turns are joined into a speaker-tagged transcript so the model can attribute
+        facts; per-turn timestamps collapse to the group's latest ``occurred_at`` — fine, because the
+        knowledge-updates the benchmark scores span *sessions* (days apart), and each session is its own
+        group. Use :meth:`ingest` when you need per-utterance temporal granularity."""
+        assert self._store is not None
+        if not turns:
+            return
+        latest = max((oa for _text, oa, _src in turns if oa is not None), default=None)
+        if latest is not None:
+            self._anchor = max(self._anchor, latest)  # advance recall's "present" even if nothing extracts
+        block = "\n".join(f"{src}: {text}" if src else text for text, _oa, src in turns)
+        drafts = self._extractor(block)
+        if not drafts:
+            return
+        for draft in drafts:
+            if latest is not None and draft.occurred_at is None:
+                draft.occurred_at = latest
         candidates = to_candidates(drafts, self._embedder)
         conflict.ingest(
             self._store, candidates, classifier=self._classifier, clock=self._sysclock, policy=self._policy

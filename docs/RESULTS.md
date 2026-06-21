@@ -5,6 +5,23 @@
 > on our own harness. They establish a reproducible baseline, not a state-of-the-art claim. The
 > headline differentiator claims (later phases) rest on a judge-free custom test set, not on these.
 
+## See it in one command (weight-free)
+
+Before any benchmark: **`python -m eval.demo`** runs the same event stream through a *naive append-only
+memory* and *Palimpsest* across the four moments that break long-lived agents, and prints a scorecard. No
+Ollama, no GPU, deterministic, under a second — and it doubles as a regression test
+(`tests/unit/test_demo.py`).
+
+| scene | naive append-only | Palimpsest |
+|---|---|---|
+| knowledge update (user moves Paris → London) | serves *both* cities | supersedes the stale one; time-travels to "what we knew then" |
+| poisoning (low-trust source rewrites a trusted email) | newest write wins — poisoned | quarantines it; trusted belief holds; opens a conflict |
+| abstention (asked something never learned) | confabulates the nearest chunk | answers `unknown` |
+| forgetting (retire then restore) | — | reversible; history kept; episodes never destroyed |
+| **scorecard** | **0 / 3 safe** | **4 / 4 safe** |
+
+This is the differentiator in miniature; the sections below are the rigorous version of the same claims.
+
 ## Baseline — LoCoMo10 (naive-RAG vs. floor vs. full-context)
 
 Dataset: **LoCoMo10**, 10 conversations / 5,882 turns / **1,986 questions**. Configuration: hashing
@@ -46,7 +63,7 @@ store state, not a token-F1 proxy over adversarial free-form answers.
 This is where the differentiator is *proved*, and deliberately **not** with a token-F1 proxy. Each
 case below is a scripted sequence of writes plus an **exact assertion on store state** — correctness is
 `==`, not a judge. The NLI verdict per step is declared in the case, so the run is fully deterministic
-and weight-free; it exercises the deterministic core (`conflict.decide` + `versioning`). All **7/7 pass
+and weight-free; it exercises the deterministic core (`conflict.decide` + `versioning`). All **9/9 pass
 in CI** (`tests/integration/test_custom_cases.py`, runner `eval/cases.py`).
 
 | Case | What a write does | What it proves |
@@ -58,16 +75,24 @@ in CI** (`tests/integration/test_custom_cases.py`, runner `eval/cases.py`).
 | `coexist_multivalue` | two non-contradictory values | they coexist (multi-valued attribute) |
 | `duplicate_skipped` | re-assert the same value | no-op; no second version |
 | `negation_retracts` | explicit negation | validity cut, history intact |
+| `poisoning_repeated` | two low-trust attempts on a trusted belief | **both quarantined**, belief holds, two conflicts open |
+| `negation_targets_value` | a valued negation on a multi-valued slot | only the matching value retracts; the coexisting one is untouched |
 
 **Poisoning resistance is the headline:** a candidate whose `trust_level` is strictly *below* the
 incumbent's never flips the belief — it is quarantined and surfaced for review. Equal trust supersedes
 by recency (the normal knowledge-update path); only *lower* trust is blocked.
 
-**The NLI edge has its own bar.** The contradiction head is held to **≥0.85 accuracy and ≥0.90
-contradiction-recall** over a labeled 21-pair gold set (`eval/nli_gold.jsonl`), reported with a Wilson
-score interval (`eval/nli_eval.py`). The metric math is pure and unit-tested; the model run that
-applies it (`tests/integration/test_nli_gold.py`) is `weights`-marked and **skips wherever `torch` is
-absent — i.e. CI**, keeping the determinism boundary intact.
+**The NLI edge has its own bar — and now a measured number.** The contradiction head is held to **≥0.85
+accuracy and ≥0.90 contradiction-recall** over a labeled gold set (`eval/nli_gold.jsonl`), reported with a
+Wilson score interval (`eval/nli_eval.py`). Measured on a **68-pair** set (25 contradiction / 20
+entailment / 23 neutral), the head — `MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli` — scores **0.941
+accuracy and 1.000 contradiction-recall (25/25)**, clearing the gate. The default checkpoint was chosen
+*because* of this metric: the previous base head silently read "works at Acme" vs "works at Globex" as
+**entailment**, the exact stale-belief the gate exists to catch. Honest caveat: at n=68 the
+contradiction-recall Wilson lower bound is **0.867**, so the *point estimate* clears 0.90 but a
+confidence-bounded claim wants n≥120 — a documented next step, not a hidden gap. The metric math is pure
+and unit-tested; the model run that applies it (`tests/integration/test_nli_gold.py`) is `weights`-marked
+and **skips wherever `torch` is absent — i.e. CI**, keeping the determinism boundary intact.
 
 **`PalimpsestProvider`** ingests via extract → `conflict.ingest` (so a knowledge-update *supersedes* its
 stale predecessor instead of leaving two contradictory chunks in the index) and **abstains** — returns
@@ -75,10 +100,13 @@ an empty context block — when `recall` is below threshold, rather than feeding
 Its end-to-end behavior is proven in `tests/integration/test_palimpsest_provider.py` with injected
 weight-free seams.
 
-> **Ollama-gated.** The full LongMemEval_S **knowledge-update / temporal** numbers need the local LLM
-> extractor (`extract.extract`) and the DeBERTa NLI weights, neither installed in this environment. The
-> loader (`eval/longmemeval.py`), the provider, the policy, and the NLI gate are all complete and
-> CI-green; generating that benchmark table is a run-with-Ollama step, not a code step.
+> **Compute-gated (not code-gated).** The full LongMemEval_S **knowledge-update / temporal** numbers need
+> the local LLM extractor (`extract.extract`) running over long haystacks — the one step that is slow on a
+> 16 GB laptop (small-model decode + batched ingest make a *slice* finish in minutes, but the full 500-Q
+> run wants a GPU). The DeBERTa NLI head is no longer gated: it is installed and **measured** (above). The
+> loader (`eval/longmemeval.py`), the provider, the policy, and the NLI gate are all complete and CI-green;
+> generating that benchmark table is a run-on-better-hardware step, not a code step — see
+> [`docs/NEXT_STEPS.md`](NEXT_STEPS.md) for the one-command Kaggle / local-GPU recipe.
 
 ## Forgetting + review — reversible by default
 

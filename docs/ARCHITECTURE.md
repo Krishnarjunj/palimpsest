@@ -62,10 +62,11 @@ CREATE VIRTUAL TABLE vec_facts USING vec0(   -- lean; keyed by facts.id, kept in
 );
 ```
 
-**Canonical retrieval** = KNN in a CTE (the `vec0` query uses only `MATCH`, `k`, and equality
-`namespace_id`), then a rich bitemporal/status filter in a JOIN to `facts`, `ORDER BY distance, id`
-(the `id` tiebreak guarantees determinism), `LIMIT` applied *after* over-fetching k by 3–5× (because
-post-filtering drops rows).
+**Canonical retrieval** is two-stage: the `vec0` KNN query (only `MATCH`, `k`, and equality
+`namespace_id`) returns candidate `(fact_id, distance)` pairs ordered `distance, id` (the `id` tiebreak
+guarantees determinism); those ids are then loaded from `facts` in a single batched lookup (`WHERE id IN
+(…)`, not an N+1 loop) and each is passed through a bitemporal/status filter, with `k` over-fetched by
+3–5× and `limit` applied *after* (because post-filtering drops rows).
 
 ---
 
@@ -91,7 +92,7 @@ high-trust belief (poisoning resistance) — it lands `quarantined` and opens a 
 ```
 recall(query, as_of=None, k=5):
   q = embed_query(query)                                              [search_query: prefix]
-  hits = store.search(q, k*overfetch, status=active [, as_of])       [KNN-CTE + JOIN]
+  hits = store.search(q, k*overfetch, status=active [, as_of])       [KNN + batched lookup + filter]
   rank by composite = norm(sim) × exp(-λ·age) × confidence           [HALF_LIFE ≈ 180d]
   if top composite < ABSTAIN_THRESHOLD (0.45): return status="unknown"  -- abstention, not confabulation
 ```
@@ -117,7 +118,8 @@ them so every layer conforms:
   `to_candidates` boundary.
 - **Time unit + sentinel:** integer epoch-ms everywhere internally; open bounds = `INF`. MCP/eval
   surfaces *render* ISO-8601 strings (and a `9999-12-31…` display sentinel) at the boundary only.
-- **Retrieval primitive:** `store.search(query_embedding, …)` (KNN-CTE+JOIN), consumed by `recall`.
+- **Retrieval primitive:** `store.search(query_embedding, …)` (KNN + batched bitemporal/status filter),
+  consumed by `recall`.
 - **Write entry:** `conflict.ingest_fact(CandidateFact, …)`; candidates carry their embedding.
 - **Injected protocols:** `Clock` (`now_ms`), `Classifier` (`classify`), `Embedder` (`dim`,
   `embed_documents`/`embed_query`) — so the deterministic core is testable with exact assertions.

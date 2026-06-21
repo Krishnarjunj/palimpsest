@@ -38,7 +38,7 @@ The only non-zero input is your own hardware + time + electricity. Tuned for **1
 
 ## Status
 
-✅ **Core build complete (phases 0–5).** Every layer is in and CI-green — **207 tests, ~94% coverage,
+✅ **Core build complete (phases 0–5).** Every layer is in and CI-green — **214 tests, ~94% coverage,
 ruff clean, no weights or network in CI** — and **no `NotImplementedError` stubs remain**:
 
 - **Store** — SQLite + sqlite-vec with a tested numpy-fallback search that returns identical ordered ids.
@@ -46,7 +46,7 @@ ruff clean, no weights or network in CI** — and **no `NotImplementedError` stu
 - **Read path** — `recall` with composite ranking and **abstention** (`unknown`, never a confabulation).
 - **Conflict-resolution write pipeline** — a pure, table-driven policy (supersede / quarantine / merge /
   skip / coexist / retract) with **poisoning resistance** by `trust_level`, a DeBERTa-v3 NLI seam behind a
-  gold-set contradiction-recall gate, and a **judge-free custom test set** (8/8 in CI, no weights).
+  gold-set contradiction-recall gate, and a **judge-free custom test set** (9/9 in CI, no weights).
 - **Forgetting** — reversible policy decay (dry-run default), `archive`/`restore`, opt-in `purge`/`redact`
   (right-to-be-forgotten, audit trail outlives the fact); *episodes are never decayed*. Plus a conflict
   **review surface** (`conflicts()` / accept-or-dismiss).
@@ -65,10 +65,18 @@ unless Ollama is up). Run the real benchmark with
 `uv run python -m eval.run --dataset longmemeval --provider palimpsest --embedder nomic --answerer ollama --ingest-batch 16`.
 Ingest is **batched** (`PalimpsestProvider.ingest_batch`): a session is extracted in one LLM call instead
 of one-per-turn, which — with the small default extractor — turns a per-turn run that was ~17 h/question
-into a slice that finishes in minutes. What is still *unmeasured* (not unbuilt) is the LongMemEval
-knowledge-update/temporal number on a real slice and the NLI gold-set bar against real weights. Beyond
-that, only the **stretch** items remain (BEAM scale curve, LongMemEval_M, an optional paid GPT-4o judge
-anchor, a graph variant).
+into a slice that finishes in minutes. The **NLI gold-set bar is now measured**: the DeBERTa-v3 head
+(`MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli`) clears it at **0.941 accuracy / 1.000
+contradiction-recall** over a 68-pair set (run locally with the `nli` extra; honest caveat — at n=68 the
+recall Wilson lower bound is 0.867, so a confidence-bounded ≥0.90 claim wants a larger set). What is
+still *unmeasured* (not unbuilt) is the LongMemEval knowledge-update/temporal number on a real slice
+(compute-bound on this laptop — see [`docs/NEXT_STEPS.md`](docs/NEXT_STEPS.md)). Beyond that, only the
+**stretch** items remain (BEAM scale curve, LongMemEval_M, an optional paid GPT-4o judge anchor, a graph
+variant).
+
+**See it in one command:** `uv run python -m eval.demo` — a weight-free, sub-second walkthrough that puts
+naive append-only memory next to Palimpsest across knowledge-update, poisoning, abstention, and forgetting
+(scorecard: naive 0/3, Palimpsest 4/4).
 
 See [`docs/PLAN.md`](docs/PLAN.md) for the phased roadmap and [`docs/DECISIONS.md`](docs/DECISIONS.md)
 for locked decisions + pinned versions.
@@ -98,12 +106,13 @@ uv run pytest
 ## Repository layout
 
 ```
-src/palimpsest/   ports.py store.py versioning.py conflict.py forget.py
-                  embed.py extract.py recall.py consolidate.py server.py  llm/
+src/palimpsest/   ports.py store.py versioning.py conflict.py forget.py nli.py
+                  embed.py extract.py recall.py consolidate.py service.py server.py  llm/
 eval/             harness.py metrics.py judge.py baselines.py ablations.py report.py
-                  longmemeval.py locomo.py  custom/  scripts/
-tests/            unit/  integration/  statistical/  cassettes/  fakes.py
-docs/             PLAN.md  ARCHITECTURE.md  DECISIONS.md
+                  cases.py  nli_eval.py  demo.py  run.py  longmemeval.py  locomo.py
+                  cases/  scripts/
+tests/            unit/  integration/  fixtures/  fakes.py  conftest.py  _cassette_cache.py
+docs/             PLAN.md  ARCHITECTURE.md  DECISIONS.md  RESULTS.md  research/
 ```
 
 ---

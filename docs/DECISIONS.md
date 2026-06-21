@@ -25,9 +25,10 @@ diverge.
 
 1. **sqlite-vec rejects NULL** (and `LIKE`/`GLOB`/funcs) in `vec0` metadata filters → open-ended
    bitemporal bounds use the sentinel `INF`, never NULL, anywhere a value can reach `vec0`.
-2. **Keep canonical data in normal tables; keep `vec0` lean.** Retrieve via KNN-in-CTE + JOIN to
-   `facts`, over-fetching k (3–5×) because post-filtering drops rows. The `vec0` query uses only
-   `MATCH`, `k`, and equality `namespace_id`.
+2. **Keep canonical data in normal tables; keep `vec0` lean.** Retrieve by KNN over `vec0`, then a
+   single batched lookup into `facts` (`WHERE id IN (…)`) with a bitemporal/status filter applied per
+   row, over-fetching k (3–5×) because post-filtering drops rows. The `vec0` query uses only `MATCH`,
+   `k`, and equality `namespace_id`.
 3. **nomic prefix trap:** embed stored facts with `search_document:` and queries with
    `search_query:`. Bake the prefix into the embed layer, not call sites — omitting it silently
    degrades retrieval with no error.

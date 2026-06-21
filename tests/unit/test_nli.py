@@ -114,11 +114,18 @@ def test_cohens_kappa_perfect_and_below_chance():
 
 def test_gold_set_loads_and_is_balanced():
     gold = load_gold()
-    assert len(gold) == 21
+    # The gold set is sized for a statistically meaningful gate (Wilson width), not a fixed count;
+    # assert a sensible floor and a balance that keeps every class well-represented rather than a
+    # brittle exact cardinality.
+    assert len(gold) >= 60
     by_label = {label: sum(g.label is label for g in gold) for label in NliLabel}
-    assert by_label[NliLabel.CONTRADICTION] == 7
-    assert by_label[NliLabel.ENTAILMENT] == 7
-    assert by_label[NliLabel.NEUTRAL] == 7
+    assert by_label[NliLabel.UNCERTAIN] == 0  # UNCERTAIN is a policy verdict, never a gold label
+    assert by_label[NliLabel.CONTRADICTION] >= 20
+    assert by_label[NliLabel.ENTAILMENT] >= 15
+    assert by_label[NliLabel.NEUTRAL] >= 15
+    # No single class dominates: each is within a 2x ratio of the others.
+    counts = [by_label[label] for label in (NliLabel.CONTRADICTION, NliLabel.ENTAILMENT, NliLabel.NEUTRAL)]
+    assert max(counts) <= 2 * min(counts)
 
 
 def _oracle(gold):
@@ -137,8 +144,9 @@ def test_evaluate_perfect_classifier_scores_one():
     report = evaluate(_oracle(gold), gold)
     assert report["accuracy"] == pytest.approx(1.0)
     assert report["contradiction_recall"] == pytest.approx(1.0)
-    assert report["n"] == 21.0
-    # A perfect score still carries honest interval width from a 21-row gold set.
+    assert report["n"] == float(len(gold))
+    # A perfect score still carries honest interval width from a finite gold set: the Wilson lower
+    # bound sits below 1.0 (never claims certainty) but above 0.8 at this sample size.
     assert 0.8 < report["accuracy_wilson_low"] < 1.0
     assert report["contradiction_recall_wilson_low"] < 1.0
 
@@ -156,6 +164,9 @@ def test_evaluate_penalizes_a_missed_contradiction():
     )
     from fakes import StubClassifier
 
+    n = len(gold)
+    n_contra = sum(ex.label is NliLabel.CONTRADICTION for ex in gold)
     report = evaluate(StubClassifier(table=table), gold)
-    assert report["accuracy"] == pytest.approx(20 / 21)
-    assert report["contradiction_recall"] == pytest.approx(6 / 7)
+    # Exactly one miss, which dents both accuracy and contradiction-recall by one over the count.
+    assert report["accuracy"] == pytest.approx((n - 1) / n)
+    assert report["contradiction_recall"] == pytest.approx((n_contra - 1) / n_contra)

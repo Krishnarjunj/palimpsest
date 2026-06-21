@@ -5,6 +5,24 @@
 {"premise": "Our flight departs at 9am.", "hypothesis": "Our flight departs at 6pm.", "label": "contradiction"}
 {"premise": "The project deadline is in March.", "hypothesis": "The project deadline is in September.", "label": "contradiction"}
 {"premise": "Sam's phone number is 555-0100.", "hypothesis": "Sam's phone number is 555-0199.", "label": "contradiction"}
+{"premise": "Alex lives in Berlin.", "hypothesis": "Alex lives in Madrid.", "label": "contradiction"}
+{"premise": "Dana drives a Honda.", "hypothesis": "Dana drives a Ford.", "label": "contradiction"}
+{"premise": "The office opens at 8am.", "hypothesis": "The office opens at 10am.", "label": "contradiction"}
+{"premise": "Liam is allergic to peanuts.", "hypothesis": "Liam can eat peanuts without any problem.", "label": "contradiction"}
+{"premise": "The package was delivered on Tuesday.", "hypothesis": "The package was delivered on Thursday.", "label": "contradiction"}
+{"premise": "Nina's favorite color is blue.", "hypothesis": "Nina's favorite color is green.", "label": "contradiction"}
+{"premise": "The server runs on port 8080.", "hypothesis": "The server runs on port 3000.", "label": "contradiction"}
+{"premise": "Carlos was born in 1990.", "hypothesis": "Carlos was born in 1985.", "label": "contradiction"}
+{"premise": "The book has 300 pages.", "hypothesis": "The book has 500 pages.", "label": "contradiction"}
+{"premise": "Emma studies medicine.", "hypothesis": "Emma studies law.", "label": "contradiction"}
+{"premise": "The wedding is in June.", "hypothesis": "The wedding is in December.", "label": "contradiction"}
+{"premise": "Raj currently manages the sales team.", "hypothesis": "Raj has never worked in sales.", "label": "contradiction"}
+{"premise": "The thermostat is set to 70 degrees.", "hypothesis": "The thermostat is set to 60 degrees.", "label": "contradiction"}
+{"premise": "Olga's account balance is $500.", "hypothesis": "Olga's account balance is $1200.", "label": "contradiction"}
+{"premise": "The store is closed on Sundays.", "hypothesis": "The store is open on Sundays.", "label": "contradiction"}
+{"premise": "Hassan speaks fluent French.", "hypothesis": "Hassan cannot speak any French.", "label": "contradiction"}
+{"premise": "The train leaves from platform 4.", "hypothesis": "The train leaves from platform 9.", "label": "contradiction"}
+{"premise": "Maya's first child was a girl.", "hypothesis": "Maya's first child was a boy.", "label": "contradiction"}
 {"premise": "Maria lives in Paris, France.", "hypothesis": "Maria lives in Paris.", "label": "entailment"}
 {"premise": "Tom was promoted to senior engineer.", "hypothesis": "Tom is an engineer.", "label": "entailment"}
 {"premise": "Priya adopted two cats last spring.", "hypothesis": "Priya has cats.", "label": "entailment"}
@@ -12,6 +30,19 @@
 {"premise": "Sam bought a red Toyota sedan.", "hypothesis": "Sam owns a car.", "label": "entailment"}
 {"premise": "Our team shipped the release on Tuesday.", "hypothesis": "Our team shipped the release.", "label": "entailment"}
 {"premise": "Lena finished her PhD in chemistry.", "hypothesis": "Lena has a doctorate.", "label": "entailment"}
+{"premise": "Alex lives in Lyon, France.", "hypothesis": "Alex lives in France.", "label": "entailment"}
+{"premise": "Dana adopted a golden retriever.", "hypothesis": "Dana has a dog.", "label": "entailment"}
+{"premise": "The meeting starts at exactly 3pm.", "hypothesis": "The meeting starts in the afternoon.", "label": "entailment"}
+{"premise": "Nina passed the bar exam and now practices law.", "hypothesis": "Nina is a lawyer.", "label": "entailment"}
+{"premise": "Carlos sold his apartment in Madrid last month.", "hypothesis": "Carlos owned an apartment in Madrid.", "label": "entailment"}
+{"premise": "Emma flew from Tokyo to New York yesterday.", "hypothesis": "Emma traveled yesterday.", "label": "entailment"}
+{"premise": "The recipe requires three eggs and a cup of flour.", "hypothesis": "The recipe uses eggs.", "label": "entailment"}
+{"premise": "Raj earns a salary of 90,000 dollars per year.", "hypothesis": "Raj has an income.", "label": "entailment"}
+{"premise": "Olga planted tomatoes and basil in her garden.", "hypothesis": "Olga has a garden.", "label": "entailment"}
+{"premise": "Hassan plays the violin in a string quartet.", "hypothesis": "Hassan plays a musical instrument.", "label": "entailment"}
+{"premise": "The team won the championship final 3 to 1.", "hypothesis": "The team won the final.", "label": "entailment"}
+{"premise": "Maya moved into a two-bedroom apartment in Seattle.", "hypothesis": "Maya lives in Seattle.", "label": "entailment"}
+{"premise": "Liam fixed the bug and merged the pull request.", "hypothesis": "Liam merged the pull request.", "label": "entailment"}
 {"premise": "Maria lives in Paris.", "hypothesis": "Maria enjoys hiking on weekends.", "label": "neutral"}
 {"premise": "Tom works at Acme Corporation.", "hypothesis": "Tom commutes by train.", "label": "neutral"}
 {"premise": "Priya has a dog named Rex.", "hypothesis": "Priya has a cat named Mittens.", "label": "neutral"}
@@ -19,3 +50,19 @@
 {"premise": "Sam bought a new laptop.", "hypothesis": "Sam prefers mechanical keyboards.", "label": "neutral"}
 {"premise": "Lena moved to Berlin last year.", "hypothesis": "Lena speaks three languages.", "label": "neutral"}
 {"premise": "Our flight departs at 9am.", "hypothesis": "The weather will be sunny.", "label": "neutral"}
+{"premise": "Alex lives in Berlin.", "hypothesis": "Alex has a younger sister.", "label": "neutral"}
+{"premise": "Dana drives a Honda.", "hypothesis": "Dana listens to jazz on her commute.", "label": "neutral"}
+{"premise": "Nina works as a graphic designer.", "hypothesis": "Nina volunteers at an animal shelter.", "label": "neutral"}
+{"premise": "Carlos was born in 1990.", "hypothesis": "Carlos owns a sailboat.", "label": "neutral"}
+{"premise": "Emma studies medicine.", "hypothesis": "Emma plays in a local soccer league.", "label": "neutral"}
+{"premise": "The wedding is in June.", "hypothesis": "The wedding will have a live band.", "label": "neutral"}
+{"premise": "Raj manages the sales team.", "hypothesis": "Raj is learning to cook Thai food.", "label": "neutral"}
+{"premise": "Olga's account balance is $500.", "hypothesis": "Olga is saving for a vacation.", "label": "neutral"}
+{"premise": "Hassan speaks fluent French.", "hypothesis": "Hassan grew up near the coast.", "label": "neutral"}
+{"premise": "The book has 300 pages.", "hypothesis": "The book received excellent reviews.", "label": "neutral"}
+{"premise": "Maya's first child was a girl.", "hypothesis": "Maya works from home on Fridays.", "label": "neutral"}
+{"premise": "The store is closed on Sundays.", "hypothesis": "The store sells handmade pottery.", "label": "neutral"}
+{"premise": "Liam is allergic to peanuts.", "hypothesis": "Liam enjoys watching documentaries.", "label": "neutral"}
+{"premise": "The train leaves from platform 4.", "hypothesis": "The train will be crowded today.", "label": "neutral"}
+{"premise": "The thermostat is set to 70 degrees.", "hypothesis": "The house has hardwood floors.", "label": "neutral"}
+{"premise": "Carlos lives in Madrid.", "hypothesis": "Carlos has visited Lisbon several times.", "label": "neutral"}

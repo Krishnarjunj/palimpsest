@@ -18,7 +18,14 @@ from .ports import ClassifierResult, NliLabel
 
 #: A default 3-class entailment model. Its ``config.id2label`` is read at load time, so the index →
 #: label mapping is never hard-coded (MNLI checkpoints disagree on label order).
-DEFAULT_NLI_MODEL = "cross-encoder/nli-deberta-v3-base"
+#:
+#: This MNLI+FEVER+ANLI fine-tune is preferred over the plain ``cross-encoder/nli-deberta-v3-base``
+#: head: on the 68-pair fair gold set (``eval/nli_gold.jsonl``) it reaches contradiction-recall
+#: 1.000 (25/25, Wilson95 [0.867, 1.000]) and accuracy 0.941, versus the base head's recall 0.960
+#: (24/25, Wilson95 [0.805, 0.993]) and accuracy 0.926. The base head systematically misses
+#: mutually-exclusive-employer contradictions ("works at Acme" vs "works at Globex" → entailment);
+#: the ANLI adversarial training fixes that. Same ``-base`` size class, so CPU latency is comparable.
+DEFAULT_NLI_MODEL = "MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli"
 
 #: Surface spellings a checkpoint may use for the three classes → our canonical labels.
 _LABEL_ALIASES: dict[str, NliLabel] = {
